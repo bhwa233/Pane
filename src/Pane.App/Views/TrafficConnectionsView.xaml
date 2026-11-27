@@ -3,7 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:c="using:Pane.Views.Controls"
-    xmlns:loc="using:Pane.Localization">
+    xmlns:loc="using:Pane.Localization"
+    KeyboardAcceleratorPlacementMode="Hidden">
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid x:Name="Header" Padding="18,0,10,0" Background="Transparent"

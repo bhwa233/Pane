@@ -92,6 +92,11 @@
                 <c:PaneIcon Glyph="pencil" Style="{StaticResource ItemIcon}"/>
                 <TextBlock Grid.Column="1" Text="{x:Bind loc:Strings.Module_Notes_Name}" Style="{StaticResource ItemText}"/>
             </Grid>
+            <Grid x:Name="CapsuleBarToggleItem" Tag="capsule-bar-toggle" Style="{StaticResource ItemRow}" Visibility="Collapsed">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <c:PaneIcon x:Name="CapsuleBarToggleIcon" Glyph="eye-off" Style="{StaticResource ItemIcon}"/>
+                <TextBlock x:Name="CapsuleBarToggleText" Grid.Column="1" Style="{StaticResource ItemText}"/>
+            </Grid>
             <Grid x:Name="ShowNotesItem" Tag="show-desktop-notes" Style="{StaticResource ItemRow}" Visibility="Collapsed">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <c:PaneIcon Glyph="eye" Style="{StaticResource ItemIcon}"/>

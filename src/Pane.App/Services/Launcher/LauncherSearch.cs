@@ -14,8 +14,24 @@ internal sealed record LauncherSnapshot(IndexedApp[] Apps,SearchEntry[] Favorite
     public string? IconSettingsKey {get;init;}
     public Dictionary<string,string> Aliases {get;init;}=[];
 }
-internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearch,ILauncherAttachmentActions,IAppIconCatalog,IDisposable
+internal sealed partial class LauncherSearch:IAppLauncher,ILauncherItemActions,ILauncherSearch,ILauncherAttachmentActions,IAppIconCatalog,IDisposable
 {
+    internal event EventHandler? HotkeyIndexChanged;
+    internal IndexedApp? FindHotkeyApp(string id){
+        var current=Volatile.Read(ref snapshot);
+        string canonical=current.Aliases.GetValueOrDefault(id,id);
+        return current.Apps.FirstOrDefault(app=>app.Id==canonical);
+    }
+    public Task LaunchAsync(string appId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var app = FindHotkeyApp(appId) ?? throw new LauncherActionException(Pane.Localization.Strings.SuperPanel_AppMissing);
+        return ExecuteCoreAsync(ApplicationSource.Item(app, LauncherGroups.Applications), null, cancellationToken);
+    }
+    internal Task PressHotkeyAsync(IndexedApp app, Func<IndexedApp,Func<Task>,Task>? switchOrLaunch = null){
+        if(!app.Packaged && string.IsNullOrEmpty(app.Target))app=app with{Target=IndexedTarget(app)?.Path};
+        return (switchOrLaunch ?? AppHotkeyWindows.OpenAsync)(app,()=>ExecuteCoreAsync(ApplicationSource.Item(app,LauncherGroups.Applications),null,lifetime.Token));
+    }
     internal Func<IPowerTimer?> PowerTimerProvider { get; set; } = () => null;
     readonly TerminalService terminal;
     readonly QuickLinkSource quickLinks;
@@ -38,19 +54,19 @@ internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearc
     internal int CachedApps {get;private set;}
     internal string? CachedQuery {get;private set;}
     // 保留宿主已有接线；Shell 枚举只在子进程中调用。
-    public LauncherSearch(SettingsStore store,WindowsAppCatalog catalog,ILauncherFiles files,ILauncherExecutor executor,NotesLauncherSource? notes=null)
-        :this(store,new ProcessLauncherIndex(store.DirectoryPath),files,executor,notes:notes) { }
-    public LauncherSearch(SettingsStore store,ILauncherIndex index,ILauncherFiles files,ILauncherExecutor executor,ILauncherEnvironment? environment=null,ILaunchProcess? process=null,TerminalPrograms? programs=null,LauncherActionPlatform? actionPlatform=null,NotesLauncherSource? notes=null)
+    public LauncherSearch(SettingsStore store,WindowsAppCatalog catalog,ILauncherFiles files,ILauncherExecutor executor,NotesLauncherSource? notes=null,IOpenTargets? openTargets=null)
+        :this(store,new ProcessLauncherIndex(store.DirectoryPath),files,executor,notes:notes,openTargets:openTargets) { }
+    public LauncherSearch(SettingsStore store,ILauncherIndex index,ILauncherFiles files,ILauncherExecutor executor,ILauncherEnvironment? environment=null,ILaunchProcess? process=null,TerminalPrograms? programs=null,LauncherActionPlatform? actionPlatform=null,NotesLauncherSource? notes=null,IOpenTargets? openTargets=null)
     {
         var started=System.Diagnostics.Stopwatch.StartNew();
         this.store=store;this.index=index;this.executor=executor;lastFavorites=store.Current.Launcher.Favorites.ToArray();lastPortable=store.Current.Launcher.Portable.ToArray();
         environment??=new LauncherEnvironment();process??=new LaunchProcess();
         terminal=new(store,environment,process,programs);
-        WebSearchHistory=new(store);
+        WebSearchHistory=new(store); SearchMemory=new(store.DirectoryPath, q => LearningQuery(q,store.Current.Launcher));
         portablePlatform=actionPlatform??new WindowsLauncherActionPlatform();
         actions=new(portablePlatform,executor,process);
         quickLinks=new(executor,process);
-        sources=[new DirectSource(executor),new PowerTimerSource(() => PowerTimerProvider()),quickLinks,new SystemSettingsSource(executor,process,environment,RecordUse),new ExtraCommandSource(executor,environment),new CalculationSource(executor),new ApplicationSource(executor,RecordUse),new FavoriteSource(executor),new FileSource(files,executor),new CommandSource(executor),new WebSource(executor)];
+        sources=[new DirectSource(openTargets ?? new OpenTargetService(executor)),new PowerTimerSource(() => PowerTimerProvider()),quickLinks,new SystemSettingsSource(executor,process,environment,RecordUse),new ExtraCommandSource(executor,environment),new CalculationSource(executor),new ApplicationSource(executor,RecordUse),new FavoriteSource(executor),new FileSource(files,executor),new CommandSource(executor),new WebSource(executor)];
         if(notes is {} notesSource)sources=[..sources,notesSource];
         var path=Path.Combine(store.DirectoryPath,"launcher-usage.json");
         try{if(File.Exists(path))uses=JsonSerializer.Deserialize(File.ReadAllText(path),LauncherJson.Default.DictionaryStringAppUse)??[];}
@@ -110,6 +126,7 @@ internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearc
             Volatile.Write(ref snapshot,value.Snapshot with{Aliases=value.Metrics.Aliases});Metrics=value.Metrics;PrunePortable();portableStatus=new(value.Metrics.PortableStatus??[],StringComparer.OrdinalIgnoreCase);lastBuilt=value.BuiltAt;IndexError=null;
         }
         if(changed)SaveUsage();
+        HotkeyIndexChanged?.Invoke(this,EventArgs.Empty);
         AliasesChanged?.Invoke(this,EventArgs.Empty);
     }
     // ---- 设置页「应用图标」（设计加，IAppIconCatalog）----
@@ -135,25 +152,37 @@ internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearc
     public Task<LauncherResult> SearchAsync(string query,Action<LauncherResult> partial,CancellationToken cancellationToken)=>SearchCoreAsync(query,partial,cancellationToken);
     async Task<LauncherResult> SearchCoreAsync(string query,Action<LauncherResult>? partial,CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();if(query.StartsWith('>'))return terminal.Search(query);RefreshIndex();var context=Context(query);
+        cancellationToken.ThrowIfCancellationRequested();
+        var batch = new SelectionBatch(LearningQuery(query,store.Current.Launcher));
+        currentBatch = batch;
+        if(query.StartsWith('>'))return terminal.Search(query);RefreshIndex();var context=Context(query);
         var hasQuickLinks=context.Settings.QuickLinks.Length!=0;
         var selected=sources.Where(s=>s is not WebSource&&(hasQuickLinks||s is not QuickLinkSource)).OrderBy(s=>s.Order).ToArray();
-        var pending=selected.Select(s=>Task.Run(()=>SearchSource(s,context,cancellationToken),cancellationToken)).ToArray();
+        var pending=selected.Select(s=>Task.Run(()=>SearchSource(s,s is DirectSource && query != context.Query ? context with { Query = query } : context,cancellationToken),cancellationToken)).ToArray();
+        IReadOnlyList<LauncherItem>[]? local = null;
         if(partial!=null){
-            var local=await Task.WhenAll(pending.Where((_,i)=>selected[i] is not FileSource)).ConfigureAwait(false);
+            local=await Task.WhenAll(pending.Where((_,i)=>selected[i] is not FileSource)).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            if(pending.Any(t=>!t.IsCompleted))partial(Result(local,context));
+            if(pending.Any(t=>!t.IsCompleted))
+            {
+                partial(await Result(local,context,batch,false,cancellationToken).ConfigureAwait(false));
+                local = null;
+            }
         }
         var groups=await Task.WhenAll(pending).ConfigureAwait(false);cancellationToken.ThrowIfCancellationRequested();
-        return Result(groups,context);
+        var result = Result(groups,context,batch,true,cancellationToken);
+        if (local != null && !result.IsCompleted)
+            partial!(await Result(local, context, batch, false, cancellationToken).ConfigureAwait(false));
+        return await result.ConfigureAwait(false);
     }
-    LauncherResult Result(IReadOnlyList<LauncherItem>[] groups,SourceContext context)
+    async Task<LauncherResult> Result(IReadOnlyList<LauncherItem>[] groups,SourceContext context,SelectionBatch batch,bool final,CancellationToken token)
     {
         var rows=groups.SelectMany(g=>g).Where(item=>store.Current.Clipboard.Enabled||item.Id!="command:clipboard").ToArray();
         bool dark=Pane.Services.Icons.IconTheme.IsDark(store.Current.General.Theme);
         var apps=context.Snapshot.Apps.ToDictionary(a=>a.Id);
         if(context.Snapshot.IconSettingsKey==lastIcons)
             for(int i=0;i<rows.Length;i++)if(apps.TryGetValue(rows[i].Id,out var app)){var path=dark?app.DarkIcon:app.LightIcon;if(path!=null&&File.Exists(path))rows[i]=rows[i] with{Icon=new("app",path)};}
+        rows=await ApplyLearningAsync(rows,batch,context,final,token).ConfigureAwait(false);
         return new(rows,context.Query.Length==0,groups.OfType<LauncherFileRows>().FirstOrDefault()?.Total??0);
     }
     static async Task<IReadOnlyList<LauncherItem>> SearchSource(ILauncherSource source,SourceContext context,CancellationToken token){
@@ -167,14 +196,22 @@ internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearc
     internal QuickLinkPrompt? GetQuickLinkPrompt(LauncherItem item)=>QuickLinkSource.Prompt(item,store.Current.Launcher);
     internal Task ExecuteQuickLinkAsync(LauncherItem item,IReadOnlyDictionary<string,string> values,CancellationToken token)=>
         quickLinks.ExecuteAsync(item,store.Current.Launcher,values,token);
-    public async Task ExecuteAsync(LauncherItem item,CancellationToken cancellationToken)
+    public Task ExecuteAsync(LauncherItem item,CancellationToken cancellationToken) =>
+        ExecuteCoreAsync(item, SelectionQuery(item), cancellationToken);
+    async Task ExecuteCoreAsync(LauncherItem item,string? query,CancellationToken cancellationToken)
     {
+        if (item.Kind == LauncherItemKind.App && store.Current.Launcher.AdminApps.Contains(item.Id))
+        {
+            await RunCoreAsync(item, LauncherItemAction.RunAsAdmin, query, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         cancellationToken.ThrowIfCancellationRequested();if(item.Id == "power:panel")return;if(TerminalService.Owns(item)){await terminal.ExecuteAsync(item,false,cancellationToken);return;}var source=sources.FirstOrDefault(s=>s.Owns(item))??throw new NotSupportedException(item.Id);
         await source.ExecuteAsync(item,Context(""),cancellationToken).ConfigureAwait(false);
+        RecordSelection(query,item);
         if(item.Kind==LauncherItemKind.Web&&item.Id.StartsWith("web:",StringComparison.Ordinal))WebSearchHistory.RecordUrl(store.Current.Launcher.SearchEngines,item.Id[4..]);
         if(item.Kind==LauncherItemKind.File&&item.Id.StartsWith("file:",StringComparison.Ordinal))await RememberOpenedAsync(item.Id[5..]).ConfigureAwait(false);
     }
-    public Task ExecuteElevatedAsync(LauncherItem item,CancellationToken token)=>TerminalService.Owns(item)?terminal.ExecuteAsync(item,true,token):item.Kind==LauncherItemKind.App?ExecuteAppElevatedAsync(item,token):ExecuteAsync(item,token);
+    public Task ExecuteElevatedAsync(LauncherItem item,CancellationToken token)=>TerminalService.Owns(item)?terminal.ExecuteAsync(item,true,token):item.Kind==LauncherItemKind.App?ExecuteAppElevatedAsync(item,SelectionQuery(item),token):ExecuteAsync(item,token);
     readonly SemaphoreSlim usageWriter=new(1,1);
     void RecordUseCore(string id){var use=uses.GetValueOrDefault(id);uses[id]=new(Math.Min((use?.Count??0),int.MaxValue-1)+1,DateTimeOffset.UtcNow);}
     void RecordUse(string id){lock(sync)RecordUseCore(id);SaveUsage();}
@@ -201,5 +238,5 @@ internal sealed partial class LauncherSearch:ILauncherItemActions,ILauncherSearc
         if(actionId=="web-search"&&attachment.Text!=null){var engine=DefaultEngine(store.Current.Launcher);await executor.OpenAsync(BuildUrl(engine,attachment.Text),false,cancellationToken);WebSearchHistory.Record(engine,attachment.Text);return;}
         throw new NotSupportedException(actionId);
     }
-    public void Dispose(){lock(sync){if(disposed)return;disposed=true;store.Changed-=SettingsChanged;if(index is ProcessLauncherIndex processIndex)processIndex.OriginalsReady-=PublishOriginals;}lifetime.Cancel();indexing.GetAwaiter().GetResult();terminal.Dispose();WebSearchHistory.Dispose();lifetime.Dispose();}
+    public void Dispose(){lock(sync){if(disposed)return;disposed=true;store.Changed-=SettingsChanged;if(index is ProcessLauncherIndex processIndex)processIndex.OriginalsReady-=PublishOriginals;}lifetime.Cancel();indexing.GetAwaiter().GetResult();terminal.Dispose();WebSearchHistory.Dispose();SearchMemory.Dispose();lifetime.Dispose();}
 }

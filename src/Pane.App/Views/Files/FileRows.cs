@@ -40,6 +40,15 @@ public static class FileKinds
         return brushes[c] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v));
     }
 
+    // 行尾类型标签（issue 60 / 82，原型 launcher.html 的 typeTag）：文件是大写扩展名（最多 8 个字母，再长或没有就不显示），
+    // 文件夹是「文件夹」。启动器的文件行和文件窗口共用
+    public static string? TypeTag(string name, bool folder)
+    {
+        if (folder) return Strings.Files_CategoryFolder;
+        var ext = System.IO.Path.GetExtension(name);
+        return ext.Length is >= 2 and <= 9 ? ext[1..].ToUpperInvariant() : null;
+    }
+
     public static string Size(long? bytes) => bytes switch
     {
         null => "",
@@ -88,7 +97,10 @@ public sealed partial class CategoryItem : INotifyPropertyChanged
     public bool IsSelected { get => selected; set { if (selected == value) return; selected = value; Changed(nameof(SelectedVisibility)); Changed(nameof(Weight)); Changed(nameof(TextOpacity)); } }
     public Visibility SelectedVisibility => selected ? Visibility.Visible : Visibility.Collapsed;
     public Windows.UI.Text.FontWeight Weight => selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-    public double TextOpacity => selected ? 1 : 0.78;   // 未选中用次要文字的观感（同一支画刷降不透明度）
+    public double TextOpacity => !enabled ? 0.4 : selected ? 1 : 0.78;   // 未选中用次要文字的观感（同一支画刷降不透明度）；不可用的再淡
+    bool enabled = true;
+    /// <summary>为「选择文件夹」对话框选时，文件夹以外的分类不可用（任务 125）：变淡、点了不切、Tab 跳过。</summary>
+    public bool Enabled { get => enabled; set { if (enabled == value) return; enabled = value; Changed(nameof(TextOpacity)); } }
     public event PropertyChangedEventHandler? PropertyChanged;
     void Changed(string n) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
 }
@@ -101,7 +113,13 @@ public sealed partial class FileRow : INotifyPropertyChanged
     public MatchedText Match { get; }
     public string Folder => System.IO.Path.GetDirectoryName(Hit.Path) ?? Hit.Path;
     public string Modified => FileKinds.When(Hit.Modified);
-    public string Size => Hit.Category == FileCategory.Folder ? Strings.Files_CategoryFolder : FileKinds.Size(Hit.Size);
+    /// <summary>今天改过的文件，时间加粗（issue 60）。</summary>
+    public Windows.UI.Text.FontWeight ModifiedWeight => Hit.Modified is { } m && m.ToLocalTime().Date == DateTime.Today ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+    // 文件夹的类型已经写在行尾标签里，大小这一行不再写「文件夹」
+    public string Size => FileKinds.Size(Hit.Size);
+    public Visibility SizeVisibility => Hit.Category == FileCategory.Folder ? Visibility.Collapsed : Visibility.Visible;
+    public string? TypeTag => FileKinds.TypeTag(Hit.Name, Hit.Category == FileCategory.Folder);
+    public Visibility TypeTagVisibility => TypeTag is null ? Visibility.Collapsed : Visibility.Visible;
     public string Glyph => FileKinds.Glyph(Hit.Category);
     public Brush Tile => FileKinds.Brush(Hit.Category);
     /// <summary>系统图标（设置 → 外观 → 文件图标：系统，036）；还没取到时为 null，先显示彩色类型图块。</summary>

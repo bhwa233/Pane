@@ -20,7 +20,7 @@ internal static partial class QuickLinkRules
         Placeholders().Replace(template, match => encode ? Uri.EscapeDataString(values[match.Groups[1].Value]) : values[match.Groups[1].Value]);
 
     internal static IEnumerable<string> ReservedKeywords(LauncherSettings settings) => settings.SearchEngines.Select(engine => engine.Keyword)
-        .Concat(settings.TranslateKeywords).Concat(settings.AskKeywords).Concat(settings.FilesKeywords);
+        .Concat(settings.TranslateKeywords).Concat(settings.AskKeywords).Concat(settings.FilesKeywords).Concat(settings.NoteKeywords);
 
     internal static bool ValidEntries(LauncherSettings settings)
     {

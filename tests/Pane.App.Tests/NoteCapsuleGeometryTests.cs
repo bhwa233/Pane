@@ -1,5 +1,7 @@
 using System.Drawing;
+using System.Text.Json;
 using Pane.Hosting;
+using Pane.Settings;
 
 // notes-mvp §7「几何与停靠」：三边选择、顶部默认居中、左右纵排 / 顶部横排、视窗裁切、
 // 溢出滚动、插入索引、预览方向与窄通道、悬浮夹紧。负坐标屏幕用相对工作区直接覆盖。
@@ -110,6 +112,16 @@ static class NoteCapsuleGeometryTests
         Check(NoteCapsuleGeometry.QueueKey("mon1", NoteEdge.Top) == "mon1|2", "queue keys combine the monitor and edge");
         Check(NoteCapsuleGeometry.QueueKey("mon1", NoteEdge.Left) != NoteCapsuleGeometry.QueueKey("mon2", NoteEdge.Left),
             "queue keys differ per monitor");
+
+        // ---------------- 胶囊队列 Topmost 默认值与持久化 ----------------
+        var legacy = JsonSerializer.Deserialize<NoteCapsuleQueue>(
+            """{"Edge":2,"Collapsed":false,"Start":400}""",
+            SettingsJson.Default.NoteCapsuleQueue);
+        Check(legacy is { Topmost: true }, "legacy queue JSON without Topmost defaults to true");
+        var unpinned = JsonSerializer.Deserialize<NoteCapsuleQueue>(
+            JsonSerializer.Serialize(new NoteCapsuleQueue(2, false, 400, Topmost: false), SettingsJson.Default.NoteCapsuleQueue),
+            SettingsJson.Default.NoteCapsuleQueue);
+        Check(unpinned is { Topmost: false }, "explicit Topmost=false round-trips cleanly");
         return checks;
     }
 }

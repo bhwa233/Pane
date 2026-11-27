@@ -51,16 +51,8 @@ internal sealed class DesktopNoteWindow : IDisposable
         presenter.IsMaximizable = presenter.IsMinimizable = false;
         window.SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
         caption = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        view.LayoutUpdated += UpdateCaption;
-        void UpdateCaption(object? sender, object? args)
-        {
-            var title = (FrameworkElement)view.DragRegion;
-            if (title.XamlRoot == null) return;
-            var rect = title.TransformToVisual(view).TransformBounds(new(0, 0, title.ActualWidth, title.ActualHeight));
-            double scale = title.XamlRoot.RasterizationScale;
-            caption.SetRegionRects(NonClientRegionKind.Caption, [new((int)Math.Round(rect.X * scale),
-                (int)Math.Round(rect.Y * scale), (int)Math.Round(rect.Width * scale), (int)Math.Round(rect.Height * scale))]);
-        }
+        void OnLayoutUpdated(object? sender, object? args) => UpdateDragRegion();
+        view.LayoutUpdated += OnLayoutUpdated;
         void ApplyTheme(object? sender, EventArgs args) => view.RequestedTheme = glass.Dark ? ElementTheme.Dark : ElementTheme.Light;
         ApplyTheme(null, EventArgs.Empty);
         glass.Changed += ApplyTheme;
@@ -78,7 +70,7 @@ internal sealed class DesktopNoteWindow : IDisposable
         {
             if (w == 2 && message == 0xA3) // HTCAPTION, WM_NCLBUTTONDBLCLK
             {
-                view.DispatcherQueue.TryEnqueue(view.FocusBody);
+                view.DispatcherQueue.TryEnqueue(view.HandleCaptionDoubleClick);
                 return 0;
             }
             if (w == 2 && message == 0xA5) // HTCAPTION, WM_NCRBUTTONUP
@@ -102,18 +94,35 @@ internal sealed class DesktopNoteWindow : IDisposable
             throw new System.ComponentModel.Win32Exception();
         window.Closed += (_, _) =>
         {
-            view.LayoutUpdated -= UpdateCaption;
+            view.LayoutUpdated -= OnLayoutUpdated;
             glass.Changed -= ApplyTheme;
             Native.RemoveWindowSubclass(hwnd, subclass, 1);
             view.Dispose();
         };
     }
 
-    void UpdateSizeLimits()
+    internal void UpdateDragRegion()
+    {
+        if (View.XamlRoot == null) return;
+        if (View.DragRegion is not FrameworkElement title)
+        {
+            caption.ClearRegionRects(NonClientRegionKind.Caption);
+            return;
+        }
+        if (title.XamlRoot == null) return;
+        var rect = title.TransformToVisual(View).TransformBounds(new(0, 0, title.ActualWidth, title.ActualHeight));
+        double scale = title.XamlRoot.RasterizationScale;
+        caption.SetRegionRects(NonClientRegionKind.Caption, [new((int)Math.Round(rect.X * scale),
+            (int)Math.Round(rect.Y * scale), (int)Math.Round(rect.Width * scale), (int)Math.Round(rect.Height * scale))]);
+    }
+
+    internal void UpdateSizeLimits()
     {
         var scale = Scale;
-        presenter.PreferredMinimumWidth = (int)Math.Ceiling(DesktopNoteView.MinCardWidth * scale);
-        presenter.PreferredMinimumHeight = (int)Math.Ceiling(DesktopNoteView.MinCardHeight * scale);
+        double minW = View.IsPad ? DesktopNoteView.MinPadWidth : DesktopNoteView.MinCardWidth;
+        double minH = View.IsPad ? DesktopNoteView.MinPadHeight : DesktopNoteView.MinCardHeight;
+        presenter.PreferredMinimumWidth = (int)Math.Ceiling(minW * scale);
+        presenter.PreferredMinimumHeight = (int)Math.Ceiling(minH * scale);
         presenter.PreferredMaximumWidth = (int)Math.Ceiling(720 * scale);
         presenter.PreferredMaximumHeight = (int)Math.Ceiling(900 * scale);
     }

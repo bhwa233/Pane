@@ -20,15 +20,24 @@ public sealed partial class SettingsView
 {
     // ================= 启动器 =================
 
-    void RenderLauncher()
+    bool selectionsCleared;
+
+    // 呼出热键这一行：启动器分区和快捷键页共用（label 不同）
+    FrameworkElement LauncherHotkeyRow(string label)
     {
         var s = app.Store.Current;
         var conflict = app.HotkeyConflicts.FirstOrDefault(c => c.Target == "launcher");
         var hotkey = Hotkey(s.Launcher.Hotkey, s.Clipboard.Hotkey, h => app.Store.Save(app.Store.Current with { Launcher = app.Store.Current.Launcher with { Hotkey = h } }), doubleTap: true);
         string? hotkeyDesc = conflict != null ? null : DevHotkey("launcher") ?? (s.Launcher.Hotkey.DoubleTap ? Strings.Settings_Hotkey_DoubleTapHint : null);
-        var hotkeyRow = conflict != null
-            ? Row(Strings.Settings_Hotkey, Strings.Settings_Hotkey_ConflictDescription, Status(false, ConflictText(conflict)), hotkey)
-            : Row(Strings.Settings_Hotkey, hotkeyDesc, hotkey);
+        return conflict != null
+            ? Row(label, Strings.Settings_Hotkey_ConflictDescription, Status(false, ConflictText(conflict)), hotkey)
+            : Row(label, hotkeyDesc, hotkey);
+    }
+
+    void RenderLauncher()
+    {
+        var s = app.Store.Current;
+        var hotkeyRow = LauncherHotkeyRow(Strings.Settings_Hotkey);
         bool moved = s.Launcher.Position != null;
         var l = s.Launcher;
         var reset = Button(Strings.Settings_Launcher_ResetPosition, "refresh", () => { SaveLauncher(x => x with { Position = null }); Render(); });
@@ -36,6 +45,9 @@ public sealed partial class SettingsView
         // 从搜索栏展开（issue 38）：「都不显示」时没有内容可展开，变灰
         var expand = Switch(l.ExpandOnOpen, v => SaveLauncher(x => x with { ExpandOnOpen = v }));
         Enable(expand, l.Home != LauncherHome.Nothing);
+        // 记住搜索时的选择（121，issue 69 / 86）：「清空」删掉全部记录，没有记录时变灰
+        var clearSelections = Button(Strings.Common_Clear, "trash", () => { app.SearchMemory?.Clear(); selectionsCleared = true; Render(); });
+        Enable(clearSelections, !selectionsCleared && (app.SearchMemory?.Count ?? 0) > 0);
         Group(Strings.Settings_Launcher_Activation,
             hotkeyRow,
             Row(Strings.Settings_Launcher_Position, moved ? Strings.Settings_Launcher_PositionSaved : Strings.Settings_Launcher_PositionDefault, reset),
@@ -50,6 +62,8 @@ public sealed partial class SettingsView
                 Seg([("RecentAndPinned", Strings.Settings_Launcher_HomeRecent), ("RecentOnly", Strings.Settings_Launcher_HomeRecentOnly), ("PinnedOnly", Strings.Settings_Launcher_HomePinned), ("Nothing", Strings.Settings_Launcher_HomeHidden)], l.Home.ToString(),
                     v => { SaveLauncher(x => x with { Home = Enum.Parse<LauncherHome>(v) }); Later(); })),
             Row(Strings.Settings_Launcher_ExpandOnOpen, Strings.Settings_Launcher_ExpandOnOpenDescription, expand),
+            Row(Strings.Settings_Launcher_LearnSelections, selectionsCleared ? Strings.Settings_Launcher_CommandsCleared : Strings.Settings_Launcher_LearnSelectionsDescription,
+                Switch(l.LearnSelections, v => SaveLauncher(x => x with { LearnSelections = v })), clearSelections),
             Row(Strings.Settings_Launcher_AutoAttach, Strings.Settings_Launcher_AutoAttachDescription,
                 Seg([("0", Strings.Common_Off), ("1", Strings.Settings_Launcher_AttachOneSecond), ("3", Strings.Settings_Launcher_AttachThreeSeconds), ("5", Strings.Settings_Launcher_AttachFiveSeconds)], l.AutoAttachSeconds.ToString(),
                     v => SaveLauncher(x => x with { AutoAttachSeconds = int.Parse(v) }))));
@@ -98,6 +112,7 @@ public sealed partial class SettingsView
             direct.Add(KeywordRow(Strings.Launcher_AskAi, "ask", l.AskKeywords));
         }
         direct.Add(KeywordRow(Strings.Launcher_SearchFiles, "files", l.FilesKeywords));
+        if (app.Modules.IsActive(ModuleIds.Notes)) direct.Add(KeywordRow(Strings.Module_Notes_Name, "note", l.NoteKeywords));
         if (keywordError != null) direct.Add(Row(Strings.Common_NotSaved, null, Status(false, keywordError)));
         Group(Strings.Settings_Launcher_DirectKeywords, direct.ToArray(), Strings.Settings_Launcher_DirectKeywordsDescription);
 
@@ -215,15 +230,17 @@ public sealed partial class SettingsView
         var l = app.Store.Current.Launcher;
         var others = which switch
         {
-            "translate" => l.AskKeywords.Concat(l.FilesKeywords),
-            "ask" => l.TranslateKeywords.Concat(l.FilesKeywords),
-            _ => l.TranslateKeywords.Concat(l.AskKeywords),
+            "translate" => l.AskKeywords.Concat(l.FilesKeywords).Concat(l.NoteKeywords),
+            "ask" => l.TranslateKeywords.Concat(l.FilesKeywords).Concat(l.NoteKeywords),
+            "note" => l.TranslateKeywords.Concat(l.AskKeywords).Concat(l.FilesKeywords),
+            _ => l.TranslateKeywords.Concat(l.AskKeywords).Concat(l.NoteKeywords),
         };
         if (keys.FirstOrDefault(k => others.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } dup) return string.Format(Strings.Settings_Launcher_KeywordDuplicate, (object?)(dup));
         return Try(() => SaveLauncher(x => which switch
         {
             "translate" => x with { TranslateKeywords = keys },
             "ask" => x with { AskKeywords = keys },
+            "note" => x with { NoteKeywords = keys },
             _ => x with { FilesKeywords = keys },
         }));
     }
@@ -305,29 +322,22 @@ public sealed partial class SettingsView
         if (current.Id == "launcher") Render();
     }
 
-    // 程序选择框：只认 .exe 和快捷方式（系统选择框选快捷方式时一般直接给目标程序）
+    // 程序选择框：只认 .exe 和快捷方式。原生选择框（146）过滤里有 *.lnk 时保留快捷方式本身
     async Task<string?> PickPortableProgram(bool executableOnly = false)
     {
-        var owner = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        var open = new Windows.Storage.Pickers.FileOpenPicker();
-        open.FileTypeFilter.Add(".exe");
-        if (!executableOnly) open.FileTypeFilter.Add(".lnk");
-        WinRT.Interop.InitializeWithWindow.Initialize(open, owner);
-        return (await open.PickSingleFileAsync())?.Path;
+        try { return await FolderPicker.PickFileAsync(SettingsWindow, [(Strings.Common_FilterPrograms, executableOnly ? "*.exe" : "*.exe;*.lnk")]); }
+        catch (Exception e) { app.ReportFailure(Strings.Settings_Launcher_AddProgram, e); return null; }
     }
 
     // 系统的文件 / 文件夹选择框，以设置窗口为所有者
     async Task<FavoriteEntry?> PickFavorite(bool folder)
     {
-        var owner = Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        if (folder)
+        try
         {
-            return await FolderPicker.PickFolderAsync(owner, null, null) is { } path ? new FavoriteEntry(path, true) : null;
+            if (folder) return await FolderPicker.PickFolderAsync(SettingsWindow, null, null) is { } path ? new FavoriteEntry(path, true) : null;
+            return await FolderPicker.PickFileAsync(SettingsWindow, null) is { } f ? new FavoriteEntry(f, false) : null;
         }
-        var open = new Windows.Storage.Pickers.FileOpenPicker();
-        open.FileTypeFilter.Add("*");
-        WinRT.Interop.InitializeWithWindow.Initialize(open, owner);
-        return await open.PickSingleFileAsync() is { } f ? new FavoriteEntry(f.Path, false) : null;
+        catch (Exception e) { app.ReportFailure(folder ? Strings.Common_ChooseFolder : Strings.Common_ChooseFile, e); return null; }
     }
 
     // 「添加搜索站点」：就地展开一行表单（名称、关键字、地址），保存前校验

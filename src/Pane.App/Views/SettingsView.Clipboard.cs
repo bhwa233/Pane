@@ -22,19 +22,23 @@ public sealed partial class SettingsView
 {
     // ================= 剪贴板 =================
 
+    FrameworkElement ClipboardHotkeyRow(string label)
+    {
+        var s = app.Store.Current;
+        var c = s.Clipboard;
+        var conflict = app.HotkeyConflicts.FirstOrDefault(x => x.Target == "clipboard");
+        var hotkey = Hotkey(c.Hotkey, s.Launcher.Hotkey, h => SaveClipboard(x => x with { Hotkey = h }), doubleTap: true);
+        var winv = app.WinV;
+        return conflict != null ? Row(label, Strings.Settings_Hotkey_ConflictDescription, Status(false, ConflictText(conflict)), hotkey)
+                                : Row(label, DevHotkey("clipboard") ?? (winv?.State == WinVState.On ? (c.KeepHotkeyWithWinV ? Strings.Settings_Clipboard_WinVActive : Strings.Settings_Clipboard_WinVOnly) : c.Hotkey.DoubleTap ? Strings.Settings_Hotkey_DoubleTapHint : null), hotkey);
+    }
+
     void RenderClipboard()
     {
         var s = app.Store.Current;
         var c = s.Clipboard;
-        // 总开关（033）挪到「能力」页（055）；停用时宿主先把 Win+V 还给系统
-        var conflict = app.HotkeyConflicts.FirstOrDefault(x => x.Target == "clipboard");
-        var hotkey = Hotkey(c.Hotkey, s.Launcher.Hotkey, h => SaveClipboard(x => x with { Hotkey = h }), doubleTap: true);
         var winv = app.WinV;
-        var call = new List<FrameworkElement>
-        {
-            conflict != null ? Row(Strings.Settings_Hotkey, Strings.Settings_Hotkey_ConflictDescription, Status(false, ConflictText(conflict)), hotkey)
-                             : Row(Strings.Settings_Hotkey, DevHotkey("clipboard") ?? (winv?.State == WinVState.On ? (c.KeepHotkeyWithWinV ? Strings.Settings_Clipboard_WinVActive : Strings.Settings_Clipboard_WinVOnly) :c.Hotkey.DoubleTap ? Strings.Settings_Hotkey_DoubleTapHint : null), hotkey),
-        };
+        var call = new List<FrameworkElement> { ClipboardHotkeyRow(Strings.Settings_Hotkey) };
         if (winv != null) call.AddRange(WinVRows(winv));
         Group(Strings.Settings_Clipboard_Activation, call.ToArray());
 

@@ -158,7 +158,7 @@ public sealed partial class GlassPanel : IDisposable
             }
         }
         // 托盘菜单要按最终尺寸算位置，弹出前直接定尺寸，不走改尺寸的弹簧
-        if(Placement==PanelPlacement.Tray&&!Shown){var s=view.PreferredSize;Width=targetWidth=Math.Max(minWidth,s.Width);Height=targetHeight=Math.Max(minHeight,s.Height);resizing=false;}
+        if(Placement is PanelPlacement.Tray or PanelPlacement.Exact&&!Shown){var s=view.PreferredSize;Width=targetWidth=Math.Max(minWidth,s.Width);Height=targetHeight=Math.Max(minHeight,s.Height);resizing=false;}
         var point=desktopOrigin??PlaceForShow(px,py,near);int x=point.X,y=point.Y;
         if(!Shown&&!animating){scale=(float)GlassParameters.Token("PaneEnterScale");opacity=0;}
         // 设计改（2026-10-31，issue 3）：设置窗口和二级窗口每次打开都是新建的，页面重，从打开到第一次画上屏幕要一两百毫秒（慢机器更久）；
@@ -171,18 +171,29 @@ public sealed partial class GlassPanel : IDisposable
         // 两次独立置顶不能保证 owner 与 owned 窗口连续；背景可能插在中间。
         // 显式以输入窗定位视觉窗，并禁止系统联动调整所有者的 Z 序。
         if(!Native.SetWindowPos(Visual,Input,0,0,0,0,0x213))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        if(!demo&&activate&&interactive){Activate(Input);pendingFocus=true;}
+        retryShowActivation=false;
+        if(!demo&&activate&&interactive)
+        {
+            bool active=Activate(Input);
+            // 显示和首帧之间仍可能在切换前台。仅在呼出时的窗口仍是前台时补试一次。
+            retryShowActivation=!active&&!settingsWindow&&!desktopCard&&Shown;
+            showForeground=foreground;
+            pendingFocus=Shown;
+        }
         outsideButtons=MouseButtonsDown();
     }
     // 设计改（2026-10-30）：从鼠标钩子触发的面板（超级面板长按侧键）不是前台进程发起的，系统会拒绝 SetForegroundWindow，
     // 面板拿不到焦点：点外面不收起、Esc 和数字键也不响应。被拒绝时临时挂到前台窗口线程的输入上再激活一次（常用做法）
-    internal static void Activate(nint window)
+    bool retryShowActivation;
+    nint showForeground;
+    internal static bool Activate(nint window)
     {
-        if(Native.SetForegroundWindow(window)&&Native.GetForegroundWindow()==window)return;
+        if(Native.SetForegroundWindow(window)&&Native.GetForegroundWindow()==window)return true;
         uint mine=GetCurrentThreadId(),theirs=GetWindowThreadProcessId(Native.GetForegroundWindow(),out _);
         bool attached=theirs!=0&&theirs!=mine&&AttachThreadInput(mine,theirs,true);
         try{BringWindowToTop(window);Native.SetForegroundWindow(window);}
         finally{if(attached)AttachThreadInput(mine,theirs,false);}
+        return Native.GetForegroundWindow()==window;
     }
     // WS_EX_NOACTIVATE 只在不激活方式下加上；激活方式（含 Engage 之后）去掉，点击照常激活
     void SetPassive(bool on)
@@ -326,7 +337,19 @@ public sealed partial class GlassPanel : IDisposable
     internal void Tick()
     {
         if(disposing)return;
-        if(pendingFocus&&root.IsLoaded){pendingFocus=false;Focus();}
+        if(pendingFocus&&root.IsLoaded&&(!retryShowActivation||!revealing))
+        {
+            pendingFocus=false;
+            bool retry=retryShowActivation;
+            retryShowActivation=false;
+            if(!retry)Focus();
+            else if(Shown&&!Passive)
+            {
+                var foreground=Native.GetForegroundWindow();
+                if(foreground==Input||(foreground==showForeground&&Native.SetForegroundWindow(Input)&&Native.GetForegroundWindow()==Input))
+                    Focus();
+            }
+        }
         if(resizing)StepResize();
         if(deferFrames>0&&--deferFrames==0){if(Shown&&!IsIconic(Input))FollowTo(deferredRect);else ElementCompositionPreview.GetElementVisual(root).Opacity=opacity;}
         if(rectAnimating)StepRect();

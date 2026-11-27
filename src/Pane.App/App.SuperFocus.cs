@@ -17,11 +17,11 @@ public sealed partial class App
         if(foreground==0)return false;
         GetWindowThreadProcessId(foreground,out uint pid);
         if(pid==(uint)Environment.ProcessId)return false;
-        if(!keys.Begin(foreground,PanelKeyMode.Super))return false;
+        if(!keys.Begin(foreground,((SuperView)panel.View).KeyMode))return false;   // 148：文件夹列表 / 常用面板用 SuperGrid（多拦 ↑ ↓ 7～9）
         if(!ReferenceEquals(superWiredPanel,panel))
         {
             superWiredPanel=panel;
-            panel.Hiding+=(_,_)=>{if(panels.TryGetValue("clipboard",out var clip)&&clip.Shown&&clip.Passive)return;panelKeys?.End();};
+            panel.Hiding+=(_,_)=>panelKeys?.End();
         }
         panel.Show(true,x,y,activate:false,passive:true);
         return true;

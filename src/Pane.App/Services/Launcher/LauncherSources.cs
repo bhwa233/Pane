@@ -44,7 +44,7 @@ internal abstract class LauncherSource(string group,int order,string prefix):ILa
 internal sealed class ApplicationSource(ILauncherExecutor executor,Action<string> used):LauncherSource(LauncherGroups.Applications,1,"app:")
 {
     public override int Limit(SourceContext c)=>c.Settings.AppRows*(c.Settings.Width switch{LauncherWidth.Compact=>6,LauncherWidth.Wide=>9,_=>7});
-    static LauncherItem Item(IndexedApp app,string group)=>new(app.Id,LauncherItemKind.App,group,app.Name.Name,Strings.Launcher_ApplicationSubtitle,new("app",app.Icon));
+    internal static LauncherItem Item(IndexedApp app,string group)=>new(app.Id,LauncherItemKind.App,group,app.Name.Name,Strings.Launcher_ApplicationSubtitle,new("app",app.Icon));
     public override Task<IReadOnlyList<LauncherItem>> SearchAsync(SourceContext c,CancellationToken token){
         token.ThrowIfCancellationRequested();
         if(c.Query.Length==0){

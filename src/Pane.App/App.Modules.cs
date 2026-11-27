@@ -7,6 +7,20 @@ namespace Pane;
 
 public sealed partial class App
 {
+    public IOpenTargets OpenTargets { get; private set; } = null!;
+    public IAppHotkeys? AppHotkeys => shell?.AppBindings;
+    public IAppLauncher? AppLauncher => launcherSearch;
+    public IDialogSearch? DialogSearch { get; set; }
+    async void PressAppHotkey(string id)
+    {
+        try {
+            if (AppHotkeys?.State(id)==AppHotkeyState.Active && launcherSearch is {} search && search.FindHotkeyApp(id) is {} app)
+                await search.PressHotkeyAsync(app);
+        } catch(Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
+    }
+    void AppIndexChanged(object? sender,EventArgs args) => queue.TryEnqueue(()=>{
+        if(ReferenceEquals(sender,launcherSearch)&&Store.Current.Launcher.AppHotkeys.Length>0)shell?.Apply(ModuleShellSettings());
+    });
     public IModuleCatalog Modules { get; private set; } = null!;
     readonly ClipboardBridge clipboardBridge = new();
     bool gestureModule, superModule;
@@ -59,11 +73,15 @@ public sealed partial class App
     }
     async Task StartModules()
     {
+        OpenTargets = demo ? new DesignData.OpenTargetsSample() : new Services.Launcher.OpenTargetService(
+            new Services.Launcher.WindowsLauncherExecutor(c => queue.TryEnqueue(() => Command(c))));
         ClipboardHistory = clipboardBridge;
         secondaryActions = demo ? new Pane.DesignData.SelectionActionsSample() : new Pane.Services.SelectionActions();
         FileSelection = new Pane.Services.FileSelection();
         selectionReader = new Pane.Services.SelectionReader(new Pane.Services.WindowsSelectionPlatform(),
-            () => Store.Current.SuperPanel.ClipboardFallback, files: FileSelection as Pane.Services.FileSelection);
+            () => Store.Current.SuperPanel.ClipboardFallback, files: FileSelection as Pane.Services.FileSelection,
+            readDialog: window => Store.Current.FolderJump.Enabled
+                ? Pane.Services.DialogSearchService.ReadDialog(window, Store.Current.FolderJump.FilterByType) : null);
         // 新能力只需新增一个类，在此登记；显示顺序由这个列表决定。
         var host = new ModuleHost([new LauncherModule(this), new ClipboardModule(this), new GesturesModule(this),
             new SuperModule(this), new AiModule(this), new FolderJumpModule(this), new PowerTimerModule(this), new WordsModule(this), new TrafficModule(this), new NotesModule(this), new ScreenshotsModule(this)], Store,
@@ -156,7 +174,7 @@ public sealed partial class App
         public override Task StartAsync(CancellationToken token)
         {
             var a = App; a.FileIcons=a.demo?new Pane.DesignData.FileIconsSample(a.Store.DirectoryPath):new Pane.Services.Icons.FileIcons(a.Store.DirectoryPath);
-            var everything = new Pane.Services.Launcher.EverythingSearch(); a.FileSearchStatus = everything;
+            var everything = new Pane.Services.Launcher.EverythingSearch(memory: () => a.launcherSearch?.SearchMemory); a.FileSearchStatus = everything;
             if (!a.demo)
             {
                 a.launcherSearch = new(a.Store, new Pane.Services.Launcher.WindowsAppCatalog(a.Store.DirectoryPath), everything, new Pane.Services.Launcher.WindowsLauncherExecutor(c => a.queue.TryEnqueue(() => a.Command(c))),
@@ -164,17 +182,20 @@ public sealed partial class App
                         () => a.Modules.IsActive(ModuleIds.Notes) && !a.closing,
                         () => a.queue.TryEnqueue(() => a.ShowNotes()),
                         () => a.queue.TryEnqueue(a.QuickNewDesktopNote),
-                        () => a.queue.TryEnqueue(a.ShowDesktopNotesPanel)));
+                        () => a.queue.TryEnqueue(a.ShowDesktopNotesPanel)),
+                    openTargets: a.OpenTargets);
+                a.launcherSearch.HotkeyIndexChanged += a.AppIndexChanged;
                 a.launcherSearch.PowerTimerProvider = () => a.PowerTimer; a.WebSuggestions = new Pane.Services.Launcher.WebSuggestions(() => a.Store.Current.Launcher.WebSuggestions);
                 a.TerminalHistory = a.launcherSearch.TerminalHistory;
                 a.WebSearchHistory = a.launcherSearch.WebSearchHistory;
+                a.SearchMemory = a.launcherSearch.SearchMemory;
                 SettingsView.PortableApps = a.launcherSearch;
                 SettingsView.AppAliases = a.launcherSearch;
                 SettingsView.HiddenItems = a.launcherSearch;
             }
             if(a.demo)a.WebSearchHistory=new Pane.DesignData.WebSearchHistorySample(()=>a.Store.Current.Launcher.RememberWebSearches);
             a.EngineIcons=new Pane.Services.Launcher.EngineIcons(a.Store.DirectoryPath,!a.demo);
-            a.Files = a.demo ? new Pane.DesignData.FileSearchSample() : new Pane.Services.Launcher.FileSearch(new Pane.Services.Launcher.EverythingIpc(), new Pane.Services.Launcher.WindowsLauncherExecutor(c => a.queue.TryEnqueue(() => a.Command(c))), a.launcherSearch!.OpenFileAsync);
+            a.Files = a.demo ? new Pane.DesignData.FileSearchSample() : new Pane.Services.Launcher.FileSearch(new Pane.Services.Launcher.EverythingIpc(), new Pane.Services.Launcher.WindowsLauncherExecutor(c => a.queue.TryEnqueue(() => a.Command(c))), a.launcherSearch!.OpenFileAsync, () => a.launcherSearch?.SearchMemory);
             var view = new LauncherView((ILauncherSearch?)a.launcherSearch ?? new Pane.DesignData.LauncherSampleSearch { PinnedApps = () => a.Store.Current.Launcher.PinnedApps }, a.Ai, a.secondaryActions!,
                 a.demo ? new Pane.DesignData.LauncherAttachmentActionsSample() : new Pane.Services.Clipboard.ClipboardAttachmentActions(a.launcherSearch!),
                 new Pane.Services.Clipboard.LauncherClipboardHistory(a.ClipboardHistory, a.Store));
@@ -191,6 +212,7 @@ public sealed partial class App
             SettingsView.PortableApps = null; a.launcherSearch?.Dispose(); a.launcherSearch = null; (a.WebSuggestions as IDisposable)?.Dispose(); a.WebSuggestions = null;
             a.TerminalHistory = null; a.Files = null; a.FileSearchStatus=null!;
             a.WebSearchHistory=null;
+            a.SearchMemory=null;
             if(a.EngineIcons is Pane.Services.Launcher.EngineIcons engines){engines.Dispose();await engines.Completion;}
             a.EngineIcons=null;
             var icons=a.FileIcons;a.FileIcons=new Pane.Services.Icons.EmptyFileIcons();(icons as IDisposable)?.Dispose();
@@ -270,10 +292,21 @@ public sealed partial class App
     }
     sealed class FolderJumpModule(App app) : Capability(app, ModuleIds.FolderJump, ModuleCategory.Files, "folder-input")
     {
-        public override Task StartAsync(CancellationToken token) { if (!App.demo) App.FolderJump = new Pane.Services.FolderJumpService(); return Task.CompletedTask; }
+        public override Task StartAsync(CancellationToken token)
+        {
+            if (!App.demo)
+            {
+                var folders = new Pane.Services.FolderJumpService();
+                App.DialogSearch = new Pane.Services.DialogSearchService(new Pane.Services.Launcher.EverythingIpc(), folders, () => App.launcherSearch?.SearchMemory);
+                App.FolderJump = folders;
+                App.AttachDialogSearch(App.DialogSearch);
+            }
+            return Task.CompletedTask;
+        }
         public override Task StopAsync(CancellationToken token)
         {
-            (App.folderJump as IDisposable)?.Dispose(); App.FolderJump = null;
+            (App.folderJump as IDisposable)?.Dispose(); App.FolderJump = null; App.DialogSearch = null;
+            App.AttachDialogSearch(null);
             App.RemoveModulePanel("folder-jump"); App.jumpPanel = null; App.jumpView = null; return Task.CompletedTask;
         }
     }

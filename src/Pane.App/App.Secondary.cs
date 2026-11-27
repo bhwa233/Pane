@@ -34,9 +34,27 @@ public sealed partial class App
         launcher.OpenChat+=(q,history)=>ShowChat(q,history);
         launcher.OpenTool+=TrayInvoked;
         launcher.OpenTimer+=ShowTimer;   /* 058：「定时关机…」 */
+        launcher.SetAppHotkey+=SetAppHotkey;   /* 122：Ctrl+K「设置快捷键」 */
     }
 
-    public void ShowFiles(string query,string? focus)=>Present(SecondaryId.Files, Strings.Common_Files,()=>new FilesView(Files,secondaryActions!),v=>((FilesView)v).Open(query,focus));
+    /// <summary>启动器 Ctrl+K「设置快捷键」（122）：没加过就先配一个没被占用的 Ctrl+Alt+字母，再打开 设置 → 快捷键。</summary>
+    void SetAppHotkey(LauncherItem item)
+    {
+        var s=Store.Current;
+        if(!s.Launcher.AppHotkeys.Any(a=>a.AppId==item.Id))
+            Store.Save(s with{Launcher=s.Launcher with{AppHotkeys=[..s.Launcher.AppHotkeys,new Pane.Settings.AppHotkey(item.Id,item.Title,SettingsView.SuggestAppHotkey(item.Title,s))]}});
+        SettingsView.FocusAppHotkey=item.Id;
+        OpenSettings("hotkeys");
+    }
+
+    public void ShowFiles(string query,string? focus)=>ShowFiles(query,focus,null);
+    /// <summary>dialog 不为 null：文件窗口为这个对话框选（对话框搜索的「查看全部」，任务 125）。</summary>
+    void ShowFiles(string query,string? focus,FileDialogInfo? dialog)=>Present(SecondaryId.Files, Strings.Common_Files,()=>{
+        var v=new FilesView(Files,secondaryActions!);
+        v.Chosen+=(_,x)=>SearchMemory?.RecordFile(x.Query,x.Path);
+        v.DialogPick+=(_,x)=>PickForDialog(v,x.Dialog,x.Folder,x.FileName,x.Confirm,x.Query,x.Path);
+        return v;
+    },v=>((FilesView)v).Open(query,focus,dialog,Store.Current.FolderJump.OpenOnEnter));
     /// <summary>打开设置并跳到某个分区（各处「去设置」，issue 11）。</summary>
     public void OpenSettings(string? section){Command("show-settings");if(section!=null&&settings?.View is SettingsView v)v.ShowSection(section);}
     TranslateView CreateTranslateView()
@@ -54,7 +72,8 @@ public sealed partial class App
     public void ShowChat(string? question,IReadOnlyList<AiChatMessage>? history)=>Present(SecondaryId.Chat, Strings.Common_AiChat,()=>new ChatView(Ai,secondaryActions!),v=>((ChatView)v).Open(question,history));
     public void ShowChatDraft(string draft)=>Present(SecondaryId.Chat, Strings.Common_AiChat,()=>new ChatView(Ai,secondaryActions!),v=>((ChatView)v).SetDraft(draft));
 
-    void WireSuper(SuperView super){super.OpenTranslate+=text=>ShowTranslate(text);super.OpenChat+=text=>ShowChatDraft(text);}
+    void WireSuper(SuperView super){super.OpenTranslate+=text=>ShowTranslate(text);super.OpenChat+=text=>ShowChatDraft(text);
+        super.OpenTool+=id=>{switch(id){case "clipboard":Command("show-clipboard");break;case "launcher":Command("show-launcher");break;case "notes":QuickNewDesktopNote();break;case "files":ShowFiles("",null);break;case "settings":OpenSettings("superpanel");break;}};}
 
     /// <param name="at">新建窗口时放到这里（物理像素，玻璃左上角），代替上次记下的位置（分词：剪贴板原来的位置、鼠标附近）。</param>
     void Present(SecondaryId id,string name,Func<Microsoft.UI.Xaml.Controls.UserControl> make,Action<IPanelView> open,(int X,int Y)? at=null,bool activateWindow=true)
@@ -106,6 +125,8 @@ public sealed partial class App
             case "files":ShowFiles(q??"报价",null);break; // 不翻译：演示数据
             case "clipboard":Command("show-clipboard");break;
             case "settings":Command("show-settings");break;   /* 配合 PANE_DESIGN_SETTINGS 选分区 */
+            case "dialog":ShowDialogBarDemo();break;
+            case "dialog-files":ShowDialogFilesDemo();break;
             case "launcher":Command("show-launcher");break;   /* 带上 PANE_DESIGN_QUERY 看启动器结果 */
             case "translate":ShowTranslate(q??"Glassmorphism relies on background blur, translucency and a subtle highlight border.");break;
             case "tray":{var m=GlassPanel.MonitorFromPoint(new GlassPanel.Point(),1);var info=new GlassPanel.MonitorInfo{Size=System.Runtime.InteropServices.Marshal.SizeOf<GlassPanel.MonitorInfo>()};GlassPanel.GetMonitorInfoW(m,ref info);ShowTrayMenu($"{info.Monitor.Right-140},{info.Monitor.Bottom-24}");break;}/* 演示：模拟任务栏右下角的托盘图标 */

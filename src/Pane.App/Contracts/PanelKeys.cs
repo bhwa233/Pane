@@ -35,6 +35,14 @@ public enum PanelKey
     Retry,
     /// <summary>Ctrl+B（093 分词，设计加）：剪贴板模式下、分词能力开着时才拦，界面打开分词窗口；原生侧的路由由工程照 Ctrl+P 加</summary>
     Words,
+    /// <summary>Ctrl+K（106）：剪贴板模式下拦，界面切到激活方式、打开这一条的操作列表</summary>
+    More,
+    /// <summary>Ctrl+T（106）：剪贴板模式下拦，界面切到激活方式、打开标签选择</summary>
+    Tags,
+    /// <summary>Ctrl+E（106）：剪贴板模式下拦，界面切到激活方式、原地编辑</summary>
+    Edit,
+    /// <summary>Ctrl+Shift+P（2026-11-25，130）：剪贴板模式下拦，钉住 / 取消钉住面板（不切到激活方式）。Ctrl+P（不带 Shift）仍是 Pin</summary>
+    PinPanel,
 }
 
 /// <summary>接管哪一组键。</summary>
@@ -49,6 +57,12 @@ public enum PanelKeyMode
     /// 不报 Type：打字照常落到原窗口。其余键照常落到原窗口。
     /// </summary>
     Super,
+    /// <summary>
+    /// 超级面板的文件夹列表 / 常用面板（148，设计加，2026-11-26）：拦 ← → ↑ ↓ Digit(1～9) Enter Escape。
+    /// 不报 Type、不拦 Copy / Retry / Tab：打字和其余键照常落到原窗口（对话框场景里原窗口就是对话框）。
+    /// 宿主按场景选：选中文字 / 文件用 <see cref="Super"/>，文件夹列表和常用面板用这个。
+    /// </summary>
+    SuperGrid,
 }
 
 /// <summary>Number 只在 Quick 时有值（1～9），其余为 0。</summary>

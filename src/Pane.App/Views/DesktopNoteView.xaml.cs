@@ -29,7 +29,9 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
 {
     internal const double TileWidth = 256, TileHeight = 170;
     internal const double PadWidth = 260, PadHeight = 320;
-    internal const double MinCardWidth = 220, MinCardHeight = 140;
+    internal const double MinCardWidth = 160, MinCardHeight = 48;
+    internal const double MinPadWidth = 180, MinPadHeight = 104;
+    internal bool IsPad => pad;
     readonly NoteSessions hub;
     readonly NoteSessions.Session session;
     readonly IDesktopNoteHost host;
@@ -37,6 +39,7 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
     readonly bool inCardDesktop;
     DesktopNoteWindow? window;
     bool pad;
+    bool editingTitle;
     bool restoring;
     bool disposed;
 
@@ -47,6 +50,21 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
         this.inCardDesktop = inCardDesktop;
         this.id = id;
         InitializeComponent();
+        Controls.PaneCaret.Attach(PadTitle);
+        Controls.PaneCaret.Attach(PadBody);
+        TitleArea.DoubleTapped += (_, args) =>
+        {
+            if (!pad || editingTitle) return;
+            args.Handled = true;
+            BeginTitleEdit();
+        };
+        PadTitle.LostFocus += (_, _) => EndTitleEdit();
+        PadTitle.KeyDown += (_, args) =>
+        {
+            if (args.Key != VirtualKey.Enter) return;
+            args.Handled = true;
+            EndTitleEdit(focusBody: true);
+        };
         if (inCardDesktop)
             AddHandler(DoubleTappedEvent, new DoubleTappedEventHandler((_, args) =>
             {
@@ -70,7 +88,7 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
     }
 
     public Size PreferredSize => new(TileWidth, TileHeight);
-    public UIElement DragRegion => pad ? TitleArea : TilePane;
+    public UIElement? DragRegion => pad ? (editingTitle ? null : TitleArea) : TilePane;
     internal string DisplayTitle => string.IsNullOrWhiteSpace(session.Title) ? Strings.Notes_Untitled : session.Title;
     internal bool CanStartWorkspaceDrag(DependencyObject? source)
     {
@@ -83,15 +101,21 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
         return false;
     }
     internal void RefreshWorkspaceTopmost() => ApplyTopmost(host.IsTopmost(id));
+    internal void HandleCaptionDoubleClick()
+    {
+        if (!pad) FocusBody();
+        else BeginTitleEdit();
+    }
     internal bool FinishEditing()
     {
         if (!pad) return false;
+        if (editingTitle) { EndTitleEdit(focusBody: true); return true; }
         SetPad(false);
         return true;
     }
     internal bool PrepareWorkspaceFold()
     {
-        if (pad) { SetPad(false); return !pad; }
+        if (pad) { EndTitleEdit(); SetPad(false); return !pad; }
         if (hub.Flush(session)) return true;
         ReportSaveFailed();
         return false;
@@ -105,6 +129,7 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
     /// <summary>折叠入口（notes-mvp §3、§6）：Ctrl+W 走与纸片折叠按钮相同的保存 + 折叠流程。</summary>
     void RegisterFoldShortcuts()
     {
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         var fold = new KeyboardAccelerator { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control };
         fold.Invoked += (_, args) => { args.Handled = true; FoldRequested?.Invoke(this, id); };
         KeyboardAccelerators.Add(fold);
@@ -120,18 +145,26 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
     {
         if (!pad) { SetPad(true); return; }
         window?.Activate();
-        if (PadBody.IsLoaded) FocusEditor();
+        if (PadBody.IsLoaded) QueueFocusEditor();
         else PadBody.Loaded += FocusOnLoad;
 
         void FocusOnLoad(object sender, RoutedEventArgs args)
         {
             PadBody.Loaded -= FocusOnLoad;
-            FocusEditor();
+            QueueFocusEditor();
+        }
+
+        void QueueFocusEditor()
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusEditor);
         }
 
         void FocusEditor()
         {
-            if (pad && !disposed) PadBody.Focus(FocusState.Programmatic);
+            if (!pad || disposed) return;
+            window?.Activate();
+            if (PadBody.FocusState == FocusState.Unfocused && PadBody.Focus(FocusState.Programmatic))
+                PadBody.SelectionStart = PadBody.Text.Length;
         }
     }
 
@@ -167,10 +200,45 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
     public void OnShown() { }
     public void OnHidden() { }
 
+    void UpdateTitleDisplay(string title)
+    {
+        bool empty = string.IsNullOrEmpty(title);
+        TitleDisplay.Text = empty ? Strings.Notes_Title : title;
+        TitleDisplay.Opacity = empty ? 0.45 : 1;
+    }
+
+    void BeginTitleEdit()
+    {
+        if (!pad || editingTitle || disposed) return;
+        editingTitle = true;
+        TitleDisplay.Visibility = Visibility.Collapsed;
+        PadTitle.Visibility = Visibility.Visible;
+        window?.UpdateDragRegion();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!pad || !editingTitle || disposed) return;
+            window?.Activate();
+            if (PadTitle.Focus(FocusState.Programmatic))
+                PadTitle.SelectAll();
+        });
+    }
+
+    void EndTitleEdit(bool focusBody = false)
+    {
+        if (!editingTitle) return;
+        editingTitle = false;
+        PadTitle.Visibility = Visibility.Collapsed;
+        UpdateTitleDisplay(PadTitle.Text);
+        TitleDisplay.Visibility = Visibility.Visible;
+        window?.UpdateDragRegion();
+        if (focusBody && pad && !disposed) FocusBody();
+    }
+
     /// <summary>共享草稿内容落到界面（贴纸面标题 / 正文，编辑面标题 / 正文）。</summary>
     void Apply(string title, string body)
     {
         if (window is { } noteWindow) noteWindow.AppWindow.Title = string.IsNullOrWhiteSpace(title) ? Strings.Notes_Untitled : title;
+        UpdateTitleDisplay(title);
         BodyText.Text = body;
         BodyText.Visibility = body.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         // 内容一致（自己刚保存的）或不在编辑面才回写，避免打断输入、重置光标（notes-mvp §2）。
@@ -235,13 +303,18 @@ public sealed partial class DesktopNoteView : UserControl, IPanelView, IDisposab
             ReportSaveFailed();
             return;
         }
+        if (!value) EndTitleEdit();
         pad = value;
         if (!inCardDesktop) host.SaveSurface(id, value);
         restoring = true;
         try { Apply(session.Title, session.Body); }
         finally { restoring = false; }
         ApplySurface();
-        window?.Resize(host.GetSize(id) ?? (value ? new(PadWidth, PadHeight) : PreferredSize));
+        window?.UpdateSizeLimits();
+        window?.UpdateDragRegion();
+        var target = host.GetSize(id) ?? (value ? new(PadWidth, PadHeight) : PreferredSize);
+        if (value) target = new(Math.Max(target.Width, MinPadWidth), Math.Max(target.Height, MinPadHeight));
+        window?.Resize(target);
         if (value) FocusBody();
     }
 

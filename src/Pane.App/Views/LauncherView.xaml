@@ -38,7 +38,14 @@
                                    FontFamily="{x:Bind SubtitleFont}" FontSize="{StaticResource PaneTextXs}"
                                    Foreground="{ThemeResource PaneText3Brush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Visibility="{x:Bind HotkeyVisibility}" c:KeyCombo.Text="{x:Bind Hotkey}"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <!-- 文件行尾的类型标签（issue 82）：组件库 pane-tag kind="chip" -->
+                        <Border Height="20" CornerRadius="10" Padding="8,0,8,0" VerticalAlignment="Center" Visibility="{x:Bind TypeTagVisibility}"
+                                Background="{ThemeResource PaneFillSelectedBrush}" BorderBrush="{ThemeResource PaneStrokeBrush}" BorderThickness="1">
+                            <TextBlock Text="{x:Bind TypeTag}" VerticalAlignment="Center" FontFamily="{StaticResource PaneFontUi}" FontSize="{StaticResource PaneTextXs}" Foreground="{ThemeResource PaneText2Brush}"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" Visibility="{x:Bind HotkeyVisibility}" c:KeyCombo.Text="{x:Bind Hotkey}"/>
+                    </StackPanel>
                     <!-- 网页搜索历史行：选中时行尾出 ×（issue 39） -->
                     <Button Grid.Column="2" Style="{StaticResource PaneIconButton}" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Center"
                             Visibility="{x:Bind RemoveVisibility, Mode=OneWay}" Click="{x:Bind OnRemoveClick}"
@@ -214,14 +221,16 @@
         <!-- 结果区：上沿一条分隔线；滚动条隐藏 -->
         <Grid x:Name="ResultsArea" Grid.Row="2" Visibility="Collapsed">
             <Border Height="1" VerticalAlignment="Top" Background="{ThemeResource PaneStrokeBrush}"/>
-            <ScrollViewer x:Name="Scroller" Margin="0,1,0,0" MaxHeight="452"
-                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
-                <Grid x:Name="ResultsContent" Padding="8,4,8,8">
-                    <!-- 选中高亮画在这一层（Composition），滑动跟随选中项 -->
-                    <Canvas x:Name="HighlightLayer" IsHitTestVisible="False"/>
-                    <ItemsControl x:Name="Sections" ItemTemplateSelector="{StaticResource SectionSelector}" IsTabStop="False"/>
-                </Grid>
-            </ScrollViewer>
+            <c:ScrollFade Thumb="False">
+                <ScrollViewer x:Name="Scroller" Margin="0,1,0,0" MaxHeight="452"
+                              VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+                    <Grid x:Name="ResultsContent" Padding="8,4,8,8">
+                        <!-- 选中高亮画在这一层（Composition），滑动跟随选中项 -->
+                        <Canvas x:Name="HighlightLayer" IsHitTestVisible="False"/>
+                        <ItemsControl x:Name="Sections" ItemTemplateSelector="{StaticResource SectionSelector}" IsTabStop="False"/>
+                    </Grid>
+                </ScrollViewer>
+            </c:ScrollFade>
             <!-- AI 结果卡片：代替结果列表 -->
             <c:AiCard x:Name="Card" Margin="20,16,20,12" Visibility="Collapsed"/>
             <Grid x:Name="QuickLinkFormPanel" Margin="20,12,20,12" RowSpacing="8" Visibility="Collapsed"

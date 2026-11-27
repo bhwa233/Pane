@@ -350,6 +350,11 @@ public sealed partial class SettingsView
     {
         var ai = app.Store.Current.Ai;
         var all = new List<(string Id, string Name, string Glyph)> { ("ai:translate", Strings.Common_Translate, "translate"), ("ai:ask", Strings.Launcher_AskAi, "ai"), ("files", Strings.Launcher_SearchFiles, "folder") };
+        if (app.Modules.IsActive(ModuleIds.Notes))
+        {
+            all.Add(("note:save", Strings.Launcher_SaveNote, "note"));
+            all.Add(("note:desktop", Strings.Launcher_NewDesktopNote, "pin"));
+        }
         all.AddRange(ai.Actions.Where(a => a.Id != "translate").Select(a => ("ai:" + a.Id, a.Name, a.Glyph)));
         all.AddRange(l.SearchEngines.Select(e => ("web:" + e.Keyword, Strings.FormatName(Strings.Launcher_SearchWith, e.Name), "globe")));
         var shown = l.ActionRow.Where(id => all.Any(a => a.Id == id)).ToList();

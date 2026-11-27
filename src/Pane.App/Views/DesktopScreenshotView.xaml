@@ -2,7 +2,8 @@
 <UserControl x:Class="Pane.Views.DesktopScreenshotView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:loc="using:Pane.Localization">
+    xmlns:loc="using:Pane.Localization"
+    KeyboardAcceleratorPlacementMode="Hidden">
     <UserControl.ContextFlyout>
         <MenuFlyout x:Name="Actions">
             <MenuFlyoutItem x:Name="EditItem" Text="{x:Bind loc:Strings.Screenshots_Edit}" Click="EditClicked"/>

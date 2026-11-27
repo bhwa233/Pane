@@ -81,6 +81,12 @@ public sealed partial class App
     void RefreshCapsules()
     {
         if (closing || !desktopNotesEnabled) return;
+        if (Store.Current.NoteCapsuleBarHidden)
+        {
+            HideCapsulePreview();
+            foreach (var (oldKey, host) in capsuleQueues.ToArray()) DisposeQueueHost(oldKey, host);
+            return;
+        }
         // Quick-created desktop notes keep an entry even while their editor is open.
         foreach (var id in desktopNotes.Keys)
             if (CapsuleState(id) is { Folded: false, Hidden: false, Slot: null } layout)
@@ -92,14 +98,15 @@ public sealed partial class App
         var key = ActiveCapsuleKey(settings);
         if (key == null)
         {
-            // 旧版悬浮条没有贴边方向，迁移到原显示器顶部。
+            // 旧版悬浮条没有贴边方向，迁移到原显示器顶部；若暂无历史落点则停靠主屏顶部。
             var monitor = layouts.Select(pair => pair.Value.Slot!.MonitorId)
-                .FirstOrDefault(id => GlassPanel.MonitorById(id) != null);
+                .FirstOrDefault(id => GlassPanel.MonitorById(id) != null)
+                ?? GlassPanel.MonitorAt(0, 0)?.Id;
             if (monitor != null) key = NoteCapsuleGeometry.QueueKey(monitor, NoteEdge.Top);
         }
         foreach (var (oldKey, host) in capsuleQueues.ToArray())
-            if (oldKey != key || !layouts.Any(pair => !pair.Value.Hidden)) DisposeQueueHost(oldKey, host);
-        if (key == null || layouts.Length == 0) return;
+            if (oldKey != key) DisposeQueueHost(oldKey, host);
+        if (key == null) return;
 
         var (monitorId, edge) = SplitQueueKey(key);
         if (layouts.Any(pair => pair.Value.Slot is { } slot && (slot.MonitorId != monitorId || slot.Edge != (int)edge)) ||
@@ -107,7 +114,13 @@ public sealed partial class App
             MergeCapsuleLayouts(key, key, settings.NoteCapsuleQueues?.GetValueOrDefault(key));
 
         var members = QueueMembers(monitorId, edge).Select(pair => CapsuleMember(pair.Id)).ToList();
-        if (members.Count > 0) EnsureQueueHost(key, monitorId, edge, members);
+        EnsureQueueHost(key, monitorId, edge, members);
+    }
+
+    void SetCapsuleBarHidden(bool hidden)
+    {
+        Store.Update(settings => settings.NoteCapsuleBarHidden == hidden ? settings : settings with { NoteCapsuleBarHidden = hidden });
+        RefreshCapsules();
     }
 
     void MergeCapsuleLayouts(string previous, string destination, NoteCapsuleQueue? queueState)
@@ -140,7 +153,7 @@ public sealed partial class App
     {
         var note = notes?.Find(id);
         var session = noteSessions?.Find(id);
-        var title = (session?.Title ?? note?.Title ?? "").Trim();
+        var title = NoteDisplayTitle(session?.Title ?? note?.Title, session?.Body ?? note?.Body);
         var due = GetNoteReminder(id);
         return new(id, title, due.HasValue, capsuleHighlightNote == id,
             Store.Current.DesktopNoteTopmost?.GetValueOrDefault(id) == true, IsNotePinned(id));
@@ -174,6 +187,7 @@ public sealed partial class App
         WatchFrames(host);
         host.HitRegion = () => queueView.BuildHitRegion(host.DpiScale, host.Width, host.Height);
         host.DesktopScreenPoint = MonitorPoint(monitorId) ?? default;
+        host.DesktopTopmost = IsCapsuleQueueTopmost(key);
         capsuleQueues[key] = host;
         queueView.Apply(QueueState(key, edge, members));
         PlaceQueueHost(key, edge, members.Count);
@@ -184,9 +198,35 @@ public sealed partial class App
             DisposeQueueHost(key, host);
             return;
         }
-        if (capsuleDemotedMonitor == monitorId) host.PlacePanelInZOrder(1); // HWND_BOTTOM
-        else host.SetTopmost(true);
+        ApplyCapsuleHostZOrder(key, host);
         StartCapsuleFullscreenWatch();
+    }
+
+    bool IsCapsuleQueueTopmost(string key) => Store.Current.NoteCapsuleQueues?.GetValueOrDefault(key)?.Topmost ?? true;
+
+    void ApplyCapsuleHostZOrder(string key, GlassPanel host)
+    {
+        var (monitorId, _) = SplitQueueKey(key);
+        bool topmost = IsCapsuleQueueTopmost(key);
+        host.DesktopTopmost = topmost;
+        if (!topmost) host.SetTopmost(false);
+        else if (capsuleDemotedMonitor == monitorId) host.PlacePanelInZOrder(1); // HWND_BOTTOM
+        else host.SetTopmost(true);
+    }
+
+    void SetCapsuleQueueTopmost(string key, bool topmost)
+    {
+        Store.Update(settings =>
+        {
+            var queues = new Dictionary<string, NoteCapsuleQueue>(settings.NoteCapsuleQueues ?? []);
+            var current = queues.GetValueOrDefault(key) ?? new(DefaultStartFromKey(key), false, 0);
+            if (current.Topmost == topmost) return settings;
+            queues[key] = current with { Topmost = topmost };
+            return settings with { NoteCapsuleQueues = queues };
+        });
+        if (capsuleQueues.TryGetValue(key, out var host) && host.Shown) ApplyCapsuleHostZOrder(key, host);
+        if (capsulePreviewPanel is { Shown: true } preview) ApplyCapsulePreviewZOrder(preview);
+        RefreshCapsules();
     }
 
     CapsuleQueueState QueueState(string key, NoteEdge edge, List<CapsuleMember> members)
@@ -194,7 +234,7 @@ public sealed partial class App
         var (monitorId, _) = SplitQueueKey(key);
         var queue = Store.Current.NoteCapsuleQueues?.GetValueOrDefault(key);
         var start = queue?.Start ?? DefaultStartFor(monitorId, edge);
-        return new(key, edge, queue?.Collapsed ?? false, start, queue?.Scroll ?? 0, members);
+        return new(key, edge, queue?.Collapsed ?? false, start, queue?.Scroll ?? 0, members, queue?.Topmost ?? true);
     }
 
     void RelayoutQueueHost(string key, NoteEdge edge, int members)
@@ -223,7 +263,7 @@ public sealed partial class App
 
     Windows.Foundation.Size QueueHostSize(string key, NoteEdge edge, int members)
     {
-        var length = MathF.Max(QueueHostLength(key, edge, members), NoteCapsuleGeometry.MasterBaseWidth);
+        var length = MathF.Max(QueueHostLength(key, edge, members), NoteCapsuleGeometry.MasterLength(edge, members));
         return NoteCapsuleGeometry.IsVertical(edge)
             ? new(NoteCapsuleGeometry.CapsuleWidth, length)
             : new(length, NoteCapsuleGeometry.MasterHeight);
@@ -261,6 +301,8 @@ public sealed partial class App
         view.ScrollDelta += delta => ScrollQueue(key, delta);
         view.HoverChanged += HoverCapsule;
         view.NewNoteRequested += QuickNewDesktopNote;
+        view.MasterTopmostChanged += topmost => SetCapsuleQueueTopmost(key, topmost);
+        view.MasterHideRequested += () => SetCapsuleBarHidden(true);
         view.OpenManagerRequested += () => ShowNotes();
         view.ShowAllRequested += ShowAllDesktopNotes;
     }
@@ -366,7 +408,7 @@ public sealed partial class App
             if (CapsuleDropTarget(key, result) is not { } target) return;
             var current = QueueState(key, edge, []);
             MergeCapsuleLayouts(key, NoteCapsuleGeometry.QueueKey(target.Monitor.Id, target.Edge),
-                new(target.Start, current.Collapsed, target.Edge == edge ? current.Scroll : 0));
+                new(target.Start, current.Collapsed, target.Edge == edge ? current.Scroll : 0, current.Topmost));
             RefreshCapsules();
             return;
         }
@@ -451,8 +493,8 @@ public sealed partial class App
             }
             var ghost = capsuleDragGhost;
             var corners = ((NoteCapsuleGhostView)ghost.View).Corners = NoteCapsuleQueueView.EdgeCorners(target.Edge);
-            ghost.HitRegion = () => NoteCapsuleQueueView.RoundedRegion(0, 0, (int)Math.Round(rect.Width * ghost.DpiScale),
-                (int)Math.Round(rect.Height * ghost.DpiScale), (int)Math.Round(Math.Max(corners.BottomLeft, corners.BottomRight) * ghost.DpiScale), corners);
+            ghost.HitRegion = () => Native.CreateRectRgn(0, 0, (int)Math.Ceiling(rect.Width * ghost.DpiScale),
+                (int)Math.Ceiling(rect.Height * ghost.DpiScale));
             ghost.DesktopScreenPoint = new Native.Point { X = (int)result.ScreenX, Y = (int)result.ScreenY };
             ghost.DesktopAnchor = new(monitor.Id, rect.X, rect.Y);
             if (!ghost.Shown || ghost.DesktopPlacement?.MonitorId != monitor.Id)
@@ -721,10 +763,9 @@ public sealed partial class App
         host2.RequestSize(view.PreferredSize);
         try
         {
+            host2.DesktopTopmost = PreviewShouldBeTopmost(host2);
             host2.Show(activate: false);
-            if (capsuleDemotedMonitor != null && host2.DesktopPlacement?.MonitorId == capsuleDemotedMonitor)
-                host2.PlacePanelInZOrder(1);
-            else host2.SetTopmost(true);
+            ApplyCapsulePreviewZOrder(host2);
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
         {
@@ -829,25 +870,53 @@ public sealed partial class App
         return GlassPanel.MonitorAt(info.Monitor.Left, info.Monitor.Top)?.Id;
     }
 
+    bool PreviewShouldBeTopmost(GlassPanel preview)
+    {
+        var monitorId = preview.DesktopPlacement?.MonitorId ?? preview.DesktopAnchor?.MonitorId;
+        if (monitorId == null) return true;
+        foreach (var edge in new[] { NoteEdge.Left, NoteEdge.Right, NoteEdge.Top })
+        {
+            var key = NoteCapsuleGeometry.QueueKey(monitorId, edge);
+            if (capsuleQueues.ContainsKey(key)) return IsCapsuleQueueTopmost(key);
+        }
+        return true;
+    }
+
+    void ApplyCapsulePreviewZOrder(GlassPanel preview)
+    {
+        bool topmost = PreviewShouldBeTopmost(preview);
+        preview.DesktopTopmost = topmost;
+        if (capsuleDemotedMonitor != null && preview.DesktopPlacement?.MonitorId == capsuleDemotedMonitor)
+            preview.PlacePanelInZOrder(1);
+        else if (topmost) preview.SetTopmost(true);
+        else
+        {
+            preview.SetTopmost(false);
+            preview.PlacePanelInZOrder(0);
+        }
+    }
+
     void SetCapsuleDemotedMonitor(string? monitorId)
     {
         if (capsuleDemotedMonitor == monitorId) return;
         var previous = capsuleDemotedMonitor;
         capsuleDemotedMonitor = monitorId;
         if (previous != null)
-            foreach (var host in CapsulePanelsOn(previous)) host.SetTopmost(true);
+            foreach (var (key, host) in CapsuleQueuesOn(previous)) ApplyCapsuleHostZOrder(key, host);
         if (monitorId != null)
-            foreach (var host in CapsulePanelsOn(monitorId)) host.PlacePanelInZOrder(1);
+            foreach (var (key, host) in CapsuleQueuesOn(monitorId)) ApplyCapsuleHostZOrder(key, host);
+        if (capsulePreviewPanel is { Shown: true } preview) ApplyCapsulePreviewZOrder(preview);
         foreach (var id in desktopNotes.Keys) ApplyDesktopNoteTopmost(id);
     }
 
-    IEnumerable<GlassPanel> CapsulePanelsOn(string monitorId)
+    IEnumerable<(string Key, GlassPanel Host)> CapsuleQueuesOn(string monitorId)
     {
         foreach (var edge in new[] { NoteEdge.Left, NoteEdge.Right, NoteEdge.Top })
-            if (capsuleQueues.TryGetValue(NoteCapsuleGeometry.QueueKey(monitorId, edge), out var host))
-                yield return host;
-        if (capsulePreviewPanel is { Shown: true } preview && preview.DesktopPlacement?.MonitorId == monitorId)
-            yield return preview;
+        {
+            var key = NoteCapsuleGeometry.QueueKey(monitorId, edge);
+            if (capsuleQueues.TryGetValue(key, out var host))
+                yield return (key, host);
+        }
     }
 
     static bool OwnWindow(nint window)

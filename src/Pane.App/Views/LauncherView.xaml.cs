@@ -60,6 +60,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
     static Settings.LauncherSettings Options => ((App)Application.Current).Store.Current.Launcher;
     // AI 停用（issue 8；055 起由「能力」页开关）：动作行、附件动作里的 AI 条目都不出现
     static bool AiOn => ((App)Application.Current).Store.Current.Ai.Enabled && ModuleGate.On(Contracts.ModuleIds.Ai);
+    static bool NotesOn => ModuleGate.On(Contracts.ModuleIds.Notes);
     DateTimeOffset hiddenAt = DateTimeOffset.MinValue;
 
     readonly ILauncherSearch search;
@@ -85,7 +86,9 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
     List<MenuEntry> menuEntries = [];
 
     /// <summary>操作列表的一行：Pin 是界面自己做的固定 / 取消固定（issue 27）；否则 Action 为服务给的操作，为空是「打开」。</summary>
-    readonly record struct MenuEntry(LauncherItemAction? Action = null, bool Pin = false);
+    readonly record struct MenuEntry(LauncherItemAction? Action = null, bool Pin = false, bool Hotkey = false, bool Admin = false);
+    /// <summary>应用快捷键（122）：Ctrl+K「设置快捷键」，宿主加进设置并打开 设置 → 快捷键。</summary>
+    public event Action<LauncherItem>? SetAppHotkey;
 
     /// <summary>文件窗口：查询文字、要选中的文件路径（文件格按 Tab 时）。宿主负责创建或复用窗口。</summary>
     public event Action<string, string?>? OpenFiles;
@@ -181,12 +184,13 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         if (attach is null && query is null && seconds > 0 && clipboard.Snapshot().OrderByDescending(e => e.CopiedAt).FirstOrDefault() is { } newest
             && DateTimeOffset.Now - newest.CopiedAt < TimeSpan.FromSeconds(seconds))
             attach = newest;
-        // 设计预览：PANE_DESIGN_ATTACH=text|image|files 带一个对应类型的附件
+        // 设计预览：PANE_DESIGN_ATTACH=text|image|files|path 带一个对应类型的附件
         if (Environment.GetEnvironmentVariable("PANE_DESIGN_ATTACH") is { Length: > 0 } kind)
             attach = clipboard.Snapshot().FirstOrDefault(e => kind switch
             {
                 "image" => e.Kind == ClipKind.Image,
                 "files" => e.Kind == ClipKind.Files,
+                "path" => e.Kind is ClipKind.Text && e.Text == @"D:\设计",   // 网址和路径（141）
                 _ => e.Kind is ClipKind.Text,
             }) ?? attach;
         SetAttachment(attach, animate: false);
@@ -246,6 +250,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
     void SetAttachment(ClipEntry? entry, bool animate = true)
     {
         attachment = entry;
+        attachmentTarget = null;
+        if (entry is { Kind: not (ClipKind.Files or ClipKind.Image) }) _ = DetectAttachment(entry);
         if (entry is null)
         {
             AttachChip.Visibility = Visibility.Collapsed;
@@ -257,6 +263,33 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         AttachChip.Visibility = Visibility.Visible;
         Input.PlaceholderText = Strings.Launcher_AttachmentPlaceholder;
         if (animate) PlayAttachIn();
+    }
+
+    // 网址和路径（issue 76，任务 141）：带进来的文字整段是网址或存在的路径时，最上面给「打开」，默认选中
+    OpenTarget? attachmentTarget;
+    async Task DetectAttachment(ClipEntry entry)
+    {
+        OpenTarget? target;
+        try { target = await ((App)Application.Current).OpenTargets.DetectAsync(entry, CancellationToken.None); }
+        catch (Exception) { return; }
+        if (target is null || !ReferenceEquals(attachment, entry)) return;
+        attachmentTarget = target;
+        _ = Refresh(Input.Text);
+    }
+
+    List<LauncherItem> TargetItems(OpenTarget t) => t.Kind switch
+    {
+        OpenTargetKind.Url => [new("target:open", LauncherItemKind.Action, LauncherGroups.Direct, t.Value, Strings.Launcher_DirectOpenUrl, new("globe"))],
+        OpenTargetKind.Folder => [new("target:open", LauncherItemKind.Action, LauncherGroups.Direct, t.Value, Strings.Launcher_DirectOpenFolder, new("folder"))],
+        _ => [new("target:open", LauncherItemKind.Action, LauncherGroups.Direct, t.Value, Strings.Launcher_DirectOpenFile, new("doc")),
+              new("target:reveal", LauncherItemKind.Action, LauncherGroups.Direct, Strings.Clipboard_RevealInExplorer, System.IO.Path.GetFileName(t.Value), new("folder"))],
+    };
+
+    async Task OpenAttachmentTarget(OpenTarget t, bool reveal, string title)
+    {
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+        try { await ((App)Application.Current).OpenTargets.OpenAsync(t, reveal, CancellationToken.None); }
+        catch (Exception e) { ((App)Application.Current).ReportFailure(title, e); }
     }
 
     static string AttachmentLabel(ClipEntry e) => e.Kind switch
@@ -329,15 +362,21 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         }
         else
         {
+            if (attachmentTarget is { } target) items.AddRange(TargetItems(target));
             foreach (var act in AiOn ? ai.Actions : [])
                 items.Add(new("ai:" + act.Id, LauncherItemKind.Ai, LauncherGroups.Ai, act.Name,
                     act.Id == "translate" ? Strings.Launcher_AttachmentTranslateDescription : Strings.Launcher_AttachmentActionDescription, new(act.Glyph)));
             items.Add(new("web-search", LauncherItemKind.Action, LauncherGroups.Other, Strings.Launcher_WebSearch, Strings.Launcher_DefaultSearchEngine, new("globe")));
             // 复制后几秒内呼出带进来的文字也能直接搜文件（issue 46）：用第一行，在文件窗口里搜
             items.Add(new("search-files", LauncherItemKind.Action, LauncherGroups.Other, Strings.Launcher_SearchFiles, Strings.Launcher_OpenFiles, new("folder")));
+            if (NotesOn)
+            {
+                items.Add(new("note:save", LauncherItemKind.Action, LauncherGroups.Other, Strings.Launcher_SaveNote, Strings.Launcher_SaveAttachmentNote, new("note")));
+                items.Add(new("note:desktop", LauncherItemKind.Action, LauncherGroups.Other, Strings.Launcher_NewDesktopNote, Strings.Launcher_PinAttachmentNote, new("pin")));
+            }
         }
         var q = query.Trim();
-        if (q.Length > 0) items = items.Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (q.Length > 0) items = items.Where(i => (i.Group == LauncherGroups.Direct ? i.Subtitle ?? "" : i.Title).Contains(q, StringComparison.OrdinalIgnoreCase) || i.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         if (q.Length > 0 && AiOn && a.Kind != ClipKind.Image && a.Kind != ClipKind.Files)
             items.Add(new("ai:ask", LauncherItemKind.Ai, LauncherGroups.Ai, string.Format(Strings.Launcher_AskQuery, (object?)(q)), Strings.Launcher_SendWithAttachment, new("ai")));
         return items;
@@ -352,11 +391,14 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         foreach (var id in Options.ActionRow)
         {
             if (!AiOn && id.StartsWith("ai:", StringComparison.Ordinal)) continue;
+            if (!NotesOn && id.StartsWith("note:", StringComparison.Ordinal)) continue;
             (string name, string glyph)? a = id switch
             {
                 "ai:translate" => (Strings.Common_Translate, "translate"),
                 "ai:ask" => (Strings.Launcher_AskAi, "ai"),
                 "files" => (Strings.Launcher_SearchFiles, "folder"),
+                "note:save" => (Strings.Launcher_SaveNote, "note"),
+                "note:desktop" => (Strings.Launcher_NewDesktopNote, "pin"),
                 _ when id.StartsWith("ai:", StringComparison.Ordinal) && ai.Actions.FirstOrDefault(x => x.Id == id[3..]) is { } act => (act.Name, act.Glyph),
                 _ when id.StartsWith("web:", StringComparison.Ordinal) && Engine(id) is { } engine => (engine.Name, "globe"),
                 _ => null,
@@ -449,6 +491,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         if (AiOn && Has(Options.TranslateKeywords)) return ("ai:translate", text);
         if (AiOn && Has(Options.AskKeywords)) return ("ai:ask", text);
         if (Has(Options.FilesKeywords)) return ("files", text);
+        if (NotesOn && Has(Options.NoteKeywords)) return ("note", text);
         return null;
     }
 
@@ -710,14 +753,23 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         }
         else if (DirectQuery(q) is { } direct)
         {
-            // 关键字直达（052，issue 12）：只出这一项、默认选中，Enter 直接翻译 / 问 AI / 进文件窗口，不用再去动作行里挑
-            var (label, title, glyph) = direct.ActionId switch
+            // 关键字直达（052，issue 12）：只出这一项、默认选中，Enter 直接翻译 / 问 AI / 进文件窗口 / 添便签，不用再去动作行里挑
+            if (direct.ActionId == "note")
             {
-                "ai:translate" => (Strings.Common_Translate, string.Format(Strings.Launcher_TranslateTarget, (object?)(direct.Text)), "translate"),
-                "ai:ask" => (Strings.Launcher_AskAi, string.Format(Strings.Launcher_AskTarget, (object?)(direct.Text)), "ai"),
-                _ => (Strings.Launcher_SearchFiles, string.Format(Strings.Launcher_SearchFilesTarget, (object?)(direct.Text)), "folder"),
-            };
-            Add(Section(label, LauncherSectionKind.List), new("direct:" + direct.ActionId, LauncherItemKind.Action, LauncherGroups.Actions, title, null, new(glyph), Hotkey: "Enter"), LauncherCell.Command);
+                var s = Section(Strings.Module_Notes_Name, LauncherSectionKind.List);
+                Add(s, new("direct:note:save", LauncherItemKind.Action, LauncherGroups.Actions, string.Format(Strings.Launcher_SaveNoteTarget, (object?)(direct.Text)), null, new("note"), Hotkey: "Enter"), LauncherCell.Command);
+                Add(s, new("direct:note:desktop", LauncherItemKind.Action, LauncherGroups.Actions, string.Format(Strings.Launcher_NewDesktopNoteTarget, (object?)(direct.Text)), null, new("pin")), LauncherCell.Command);
+            }
+            else
+            {
+                var (label, title, glyph) = direct.ActionId switch
+                {
+                    "ai:translate" => (Strings.Common_Translate, string.Format(Strings.Launcher_TranslateTarget, (object?)(direct.Text)), "translate"),
+                    "ai:ask" => (Strings.Launcher_AskAi, string.Format(Strings.Launcher_AskTarget, (object?)(direct.Text)), "ai"),
+                    _ => (Strings.Launcher_SearchFiles, string.Format(Strings.Launcher_SearchFilesTarget, (object?)(direct.Text)), "folder"),
+                };
+                Add(Section(label, LauncherSectionKind.List), new("direct:" + direct.ActionId, LauncherItemKind.Action, LauncherGroups.Actions, title, null, new(glyph), Hotkey: "Enter"), LauncherCell.Command);
+            }
         }
         else if (q.Length > 0)
         {
@@ -745,8 +797,16 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
             // 服务给的 AI / 网页两组不用了（动作行代替）
             foreach (var item in result.Items.Where(i => i.Kind == LauncherItemKind.Calculation).Take(1))
                 Add(Section("", LauncherSectionKind.Calc), item, LauncherCell.Calc);
+            // 最佳结果（121，issue 69 / 86）：同样的输入以前选过的那一项，跨组一条、列表样式，没有算式时默认选中；下面各组按 Group 排除它
+            foreach (var item in result.Items.Where(i => i.Group == LauncherGroups.Best).Take(1))
+            {
+                var s = Section(Strings.Launcher_Group_Best, LauncherSectionKind.List);
+                var cell = item.Kind switch { LauncherItemKind.App => LauncherCell.App, LauncherItemKind.File or LauncherItemKind.Folder => LauncherCell.File, _ => LauncherCell.Command };
+                Add(s, item, cell);
+                if (cell == LauncherCell.File && Pane.Views.Files.SystemIcons.Enabled) foreach (var r in s.Rows) r.SetSystemIcon(FileIcon(r));
+            }
             var showToolClipboard = tools.Any(tool => tool.Item.Id == "clipboard");
-            var apps = result.Items.Where(i => i.Kind is LauncherItemKind.App or LauncherItemKind.Command && i.Group is not (LauncherGroups.Settings or LauncherGroups.Timer)
+            var apps = result.Items.Where(i => i.Kind is LauncherItemKind.App or LauncherItemKind.Command && i.Group is not (LauncherGroups.Settings or LauncherGroups.Timer or LauncherGroups.Best)
                 && (!showToolClipboard || i.Id != "command:clipboard")).Take(MaxApps).ToList();
             if (apps.Count > 0)
             {
@@ -769,7 +829,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
                 foreach (var r in s.Rows) _ = FillEngineIcon(r);
             }
             // 常用（设置里加的文件 / 文件夹）在前，再是 Everything 的前 3 个
-            var favorites = result.Items.Where(i => i.Kind is LauncherItemKind.File or LauncherItemKind.Folder && i.Group is not (LauncherGroups.Files or LauncherGroups.Direct)).ToList();
+            var favorites = result.Items.Where(i => i.Kind is LauncherItemKind.File or LauncherItemKind.Folder && i.Group is not (LauncherGroups.Files or LauncherGroups.Direct or LauncherGroups.Best)).ToList();
             var files = result.Items.Where(i => i.Kind is LauncherItemKind.File or LauncherItemKind.Folder && i.Group == LauncherGroups.Files).ToList();
             if (favorites.Count + files.Count > 0)
             {
@@ -797,10 +857,13 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         RequestHeight();
     }
 
-    // 默认选中：算式 > 第一个应用 > 第一个文件 > 第一个动作（翻译）。动作行位置固定，不因为默认选中挪位置
+    // 默认选中：算式 > 最佳结果 > 第一个应用 > 第一个文件 > 第一个动作（翻译）。动作行位置固定，不因为默认选中挪位置
     int DefaultSelection()
     {
         int Find(Func<LauncherRow, bool> f) => rows.FindIndex(r => f(r));
+        // 最佳结果（121）：没有算式时默认选它
+        int best = Find(r => r.Item.Group == LauncherGroups.Best);
+        if (best >= 0 && Find(r => r.Cell == LauncherCell.Calc) < 0) return best;
         int i = Find(r => r.Cell is LauncherCell.Calc or LauncherCell.App or LauncherCell.Command or LauncherCell.Attachment);
         if (i < 0) i = Find(r => r.Cell == LauncherCell.File);
         return i < 0 ? 0 : i;
@@ -832,7 +895,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
             LauncherCell.App => (string.Format(Strings.Launcher_OpenTarget, (object?)(item.Title)), [(["Enter"], Strings.Common_Open), (["Ctrl", "+", "Enter"], Strings.Common_OpenContainingFolder), (["Ctrl", "+", "K"], Strings.Launcher_MoreActions)]),
             LauncherCell.Menu when menuItem is { } target => (string.Format(Strings.Launcher_MenuTarget, (object?)(item.Title), (object?)(target.Title)), [(["Enter"], Strings.Common_Execute), (["Esc"], Strings.Common_Back)]),
             LauncherCell.Command when item.Id == "terminal:hint" => (Strings.Launcher_TerminalHelp, []),
-            LauncherCell.Command when IsKeywordDirect(item) && DirectQuery(q) is { } d => ActionFoot(d.ActionId, item.Title, d.Text),
+            LauncherCell.Command when IsKeywordDirect(item) && DirectQuery(q) is { } d => ActionFoot(item.Id["direct:".Length..], item.Title, d.Text),
             LauncherCell.Command when item.Group == LauncherGroups.Terminal => (string.Format(Strings.Launcher_RunInTerminal, (object?)(item.Subtitle)), [(["Enter"], Strings.Common_Run), (["Ctrl", "+", "Shift", "+", "Enter"], Strings.Launcher_RunAsAdmin)]),
             LauncherCell.Command when item.Group == LauncherGroups.Completion => (string.Format(Strings.Launcher_RunTarget, (object?)(item.Title)), [(["Tab"], Strings.Launcher_FillInput), (["Enter"], Strings.Common_Run), (["Ctrl", "+", "Shift", "+", "Enter"], Strings.Launcher_AsAdmin)]),
             LauncherCell.Command when item.Id == "web:hint" => (item.Title, []),
@@ -848,6 +911,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
             LauncherCell.File => (string.Format(Strings.Launcher_OpenTarget, (object?)(item.Title)), [(["Enter"], Strings.Common_Open), (["Tab"], Strings.Launcher_ViewInFiles), (["Ctrl", "+", "K"], Strings.Launcher_MoreActions)]),
             LauncherCell.More => (string.Format(Strings.Launcher_SearchInFiles, (object?)(q)), [(["Enter"], Strings.Launcher_OpenFiles)]),
             LauncherCell.Action => ActionFoot(ActionId(item), item.Title, q),
+            LauncherCell.Attachment when item.Id == "target:open" => (string.Format(Strings.Launcher_OpenTarget, (object?)(item.Title)), [(["Enter"], Strings.Common_Open)]),
+            LauncherCell.Attachment when item.Id == "target:reveal" => (item.Title, [(["Enter"], Strings.Common_Open)]),
             LauncherCell.Attachment when item.Id == "search-files" => (string.Format(Strings.Launcher_SearchFilesTarget, (object?)(FileQuery(attachment))), [(["Enter"], Strings.Launcher_OpenFiles)]),
             _ => (item.Title, [(["Enter"], Strings.Common_Execute)]),
         };
@@ -869,6 +934,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         "ai:translate" => (string.Format(Strings.Launcher_TranslateTarget, (object?)(q)), [(["Enter"], Strings.Common_Translate), (["Tab"], Strings.Launcher_OpenTranslate)]),
         "ai:ask" => (string.Format(Strings.Launcher_AskTarget, (object?)(q)), [(["Enter"], Strings.Launcher_AskAi), (["Tab"], Strings.Launcher_OpenChat)]),
         "files" => (string.Format(Strings.Launcher_SearchFilesTarget, (object?)(q)), [(["Enter"], Strings.Launcher_OpenFiles)]),
+        "note:save" => (string.Format(Strings.Launcher_SaveNoteTarget, (object?)(q)), [(["Enter"], Strings.Launcher_SaveNote)]),
+        "note:desktop" => (string.Format(Strings.Launcher_NewDesktopNoteTarget, (object?)(q)), [(["Enter"], Strings.Launcher_NewDesktopNote)]),
         _ when id.StartsWith("web:", StringComparison.Ordinal) => (Strings.FormatName(Strings.Launcher_SearchWithQuery, name, q), [(["Enter"], Strings.Common_Search)]),
         _ => ($"{name}「{q}」", [(["Enter"], name)]),
     };
@@ -1236,12 +1303,15 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         if (IsKeywordDirect(item))
         {
             if (DirectQuery(q) is not { } d) return;
-            switch (d.ActionId)
+            var targetId = item.Id["direct:".Length..];
+            switch (targetId)
             {
                 case "files": OpenFiles?.Invoke(d.Text, null); break;
+                case "note:save": if (!tab) SaveQuickNote(row, d.Text, desktop: shift); break;
+                case "note:desktop": if (!tab) SaveQuickNote(row, d.Text, desktop: true); break;
                 case "ai:translate" when tab: OpenTranslate?.Invoke(d.Text); break;
                 case "ai:ask" when tab: OpenChat?.Invoke(d.Text, null); break;
-                default: if (!tab) RunAi(d.ActionId[3..], d.Text); break;
+                default: if (!tab && targetId.StartsWith("ai:", StringComparison.Ordinal)) RunAi(targetId[3..], d.Text); break;
             }
             return;
         }
@@ -1282,9 +1352,16 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
                 return;
             case LauncherCell.Attachment when item.Id == "search-files":
                 OpenFiles?.Invoke(FileQuery(attachment), null); return;
+            case LauncherCell.Attachment when item.Id is "note:save" or "note:desktop" && attachment is { } noteAttach:
+                if (tab) { TabToFiles(q); return; }
+                SaveQuickNote(row, AttachmentText(noteAttach), desktop: item.Id == "note:desktop"); return;
+            case LauncherCell.Attachment when item.Id.StartsWith("target:", StringComparison.Ordinal) && attachmentTarget is { } openTarget:
+                if (tab) { TabToFiles(q); return; }
+                await OpenAttachmentTarget(openTarget, item.Id == "target:reveal", item.Id == "target:reveal" ? item.Title : item.Subtitle ?? item.Title); return;
             case LauncherCell.Action:
                 var id = ActionId(item);
                 if (id == "files") { OpenFiles?.Invoke(q, null); return; }
+                if (id is "note:save" or "note:desktop") { if (tab) { TabToFiles(q); return; } SaveQuickNote(row, q, desktop: id == "note:desktop"); return; }
                 if (id == "ai:translate" && tab) { OpenTranslate?.Invoke(q); return; }
                 if (id == "ai:ask" && tab) { OpenChat?.Invoke(q, null); return; }
                 if (tab) { TabToFiles(q); return; }
@@ -1333,6 +1410,14 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    void SaveQuickNote(LauncherRow row, string text, bool desktop)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var app = (App)Application.Current;
+        if (desktop ? app.QuickCreateDesktopNote(text) : app.QuickSaveNote(text)) CloseRequested?.Invoke(this, EventArgs.Empty);
+        else ShowFailure(row, Strings.Notes_SaveFailed);
+    }
+
     // ---------------- 附加操作（050，issue 10） ----------------
     // Ctrl+K / 右键：结果区就地换成这一项的操作列表（WinUI 版不弹独立菜单，就地展开）。
     // 第一行「打开」，应用第二行「固定到首页 / 取消固定」（issue 27），后面是服务给的操作，右边数字键；卸载要按两次。Esc 回到结果并选回这一项
@@ -1355,7 +1440,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
 
         Disarm();
         menuItem = row.Item;
-        menuEntries = [new(), .. pinnable ? [new MenuEntry(Pin: true)] : Array.Empty<MenuEntry>(), .. list.Select(a => new MenuEntry(a))];
+        bool hotkey = pinnable && row.Item.Id.StartsWith("app:", StringComparison.Ordinal) && SetAppHotkey is not null;   // 应用快捷键（122）：只给应用
+        menuEntries = [new(), .. pinnable ? [new MenuEntry(Pin: true)] : Array.Empty<MenuEntry>(), .. hotkey ? [new MenuEntry(Hotkey: true)] : Array.Empty<MenuEntry>(), .. list.SelectMany(a => a == LauncherItemAction.RunAsAdmin && pinnable ? [new MenuEntry(a), new MenuEntry(Admin: true)] : new[] { new MenuEntry(a) })];   // 「总是以管理员身份运行」紧跟在「以管理员身份运行」后面（146）
         var s = new LauncherSection(row.Item.Title, LauncherSectionKind.List, []);
         sections = [s];
         rows = [];
@@ -1378,6 +1464,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
 
     static (string Title, string Glyph) MenuLabel(MenuEntry entry, LauncherItem item) => entry.Pin
         ? IsPinned(item) ? (Strings.Launcher_UnpinFromHome, "pin-off") : (Strings.Launcher_PinToHome, "pin")
+        : entry.Hotkey ? (Strings.Launcher_SetAppHotkey, "keyboard")
+        : entry.Admin ? (IsAlwaysAdmin(item) ? Strings.Launcher_StopAlwaysRunAsAdmin : Strings.Launcher_AlwaysRunAsAdmin, "shield")
         : entry.Action switch
     {
         null => (Strings.Common_Open, "external"),
@@ -1407,6 +1495,8 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
     {
         if (menuItem is not { } item || row.Index >= menuEntries.Count) return;
         if (menuEntries[row.Index].Pin) { await TogglePin(row, item); return; }
+        if (menuEntries[row.Index].Admin) { await ToggleAlwaysAdmin(row, item); return; }
+        if (menuEntries[row.Index].Hotkey) { menuItem = null; Disarm(); CloseRequested?.Invoke(this, EventArgs.Empty); SetAppHotkey?.Invoke(item); return; }
         var action = menuEntries[row.Index].Action;
         if (action == LauncherItemAction.EditAliases) { EnterAlias(item); return; }
         if (action == LauncherItemAction.Uninstall && !Confirmed(row)) return;
@@ -1440,6 +1530,27 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         int back = rows.FindIndex(r => r.Item.Id == item.Id);
         if (back >= 0) Select(back);
         FootWhat.Text = pin ? Strings.Launcher_PinnedToHome : Strings.Launcher_UnpinnedFromHome;
+    }
+
+    // 总是以管理员身份运行（146，issue 92）：存进 LauncherSettings.AdminApps，之后 Enter、点击、图块、应用快捷键都提权启动。
+    // 同「固定到首页」：不收起，回到结果选回这一项，提示栏说一声
+    static bool IsAlwaysAdmin(LauncherItem item) => ((App)Application.Current).Store.Current.Launcher.AdminApps.Contains(item.Id, StringComparer.Ordinal);
+
+    async Task ToggleAlwaysAdmin(LauncherRow row, LauncherItem item)
+    {
+        var store = ((App)Application.Current).Store;
+        var launcher = store.Current.Launcher;
+        bool on = !IsAlwaysAdmin(item);
+        string[] ids = on ? [.. launcher.AdminApps, item.Id] : [.. launcher.AdminApps.Where(id => !string.Equals(id, item.Id, StringComparison.Ordinal))];
+        try { store.Save(store.Current with { Launcher = launcher with { AdminApps = ids } }); }
+        catch (Exception e) { ShowFailure(row, App.FailureReason(e) ?? Strings.Settings_SaveFailed); return; }
+        menuItem = null;
+        Disarm();
+        await Refresh(Input.Text);
+        if (menuItem is not null) return;
+        int back = rows.FindIndex(r => r.Item.Id == item.Id);
+        if (back >= 0) Select(back);
+        FootWhat.Text = on ? Strings.Launcher_AlwaysRunAsAdminOn : Strings.Launcher_AlwaysRunAsAdminOff;
     }
 
     // ---------------- 搜索别名（078 / issue 33） ----------------

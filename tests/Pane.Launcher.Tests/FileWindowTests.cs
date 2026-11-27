@@ -7,24 +7,25 @@ static partial class Program
     sealed class FakeIpc:IEverythingIpc{
         internal List<(string Text,int Offset,int Count,int Sort)> Calls=[];
         internal bool Unavailable;
-        public Task<EverythingPage> QueryAsync(string query,int offset,int count,int sort,CancellationToken token){
+        public Task<EverythingPage> QueryAsync(string query,int offset,int count,int sort,CancellationToken token,int timeoutMs=3000){
             token.ThrowIfCancellationRequested();Calls.Add((query,offset,count,sort));
             if(Unavailable)throw new FileSearchUnavailableException("fixture unavailable");
             return Task.FromResult(new EverythingPage(count==0?[]:[new(@"C:\fixture\Test.TXT","Test.TXT",FileCategory.Text,12,DateTimeOffset.UnixEpoch)],123));
         }
     }
     static async Task FileWindowTests(){
+        await TimeoutTests();
         int before=checks;var ipc=new FakeIpc();var executor=new FakeExecutor();var service=new FileSearch(ipc,executor);
         foreach(var pair in FileSearch.Extensions)foreach(var ext in pair.Value.Split(' '))Check(FileSearch.Category("x."+ext.ToUpperInvariant(),false)==pair.Key,"extension "+ext);
         Check(FileSearch.Category("x.txt",true)==FileCategory.Folder&&FileSearch.Category("x.unknown",false)==FileCategory.All,"folder/unknown");
         var page=await service.SearchAsync(new("test",FileCategory.Text,FileSort.Modified),50,50,default);
         Check(ipc.Calls.Single()==("<test> file: ext:"+FileSearch.Extensions[FileCategory.Text].Replace(' ',';'),50,50,14),"filter paging sort");
         Check(page.Total==123&&page.Items[0].Size==12&&page.Items[0].Modified==DateTimeOffset.UnixEpoch&&page.Items[0].Highlights!.SequenceEqual([new TextSpan(0,4)]),"metadata and highlight");
-        ipc.Calls.Clear();page=await service.SearchAsync(new("test",FileCategory.All,FileSort.Relevance),0,50,default);
-        Check(page.Counts?.Count==12&&page.Counts.Values.All(v=>v==123)&&ipc.Calls.Count==12,"all counts");
-        Check(ipc.Calls[0]==("test",0,50,1)&&ipc.Calls.Skip(1).All(c=>c.Count==0),"counts no rows");
+        ipc.Calls.Clear();page=await service.SearchAsync(new("test",FileCategory.All,FileSort.Relevance),0,1,default);
+        Check(page.Counts?.Count==12&&page.Counts.Values.All(v=>v==123)&&ipc.Calls.Count(c=>c.Count==0)==11,"all counts");
+        Check(ipc.Calls[0]==("test",0,512,1)&&ipc.Calls.Skip(3).All(c=>c.Count==0),"counts no rows");
         Check((await service.SearchAsync(new("",FileCategory.All,FileSort.Relevance),0,50,default)).Total==0,"empty");
-        ipc.Unavailable=true;try{await service.SearchAsync(new("test",FileCategory.All,FileSort.Relevance),0,50,default);Check(false,"unavailable");}catch(FileSearchUnavailableException){Check(true,"unavailable");}
+        ipc.Unavailable=true;try{await service.SearchAsync(new("uncached",FileCategory.All,FileSort.Relevance),0,50,default);Check(false,"unavailable");}catch(FileSearchUnavailableException){Check(true,"unavailable");}
         using(var cancelled=new CancellationTokenSource()){cancelled.Cancel();try{await service.SearchAsync(new("test",FileCategory.All,FileSort.Relevance),0,50,cancelled.Token);Check(false,"cancel");}catch(OperationCanceledException){Check(true,"cancel");}}
         await service.OpenAsync(@"C:\fixture.txt",default);await service.RevealAsync(@"C:\fixture.txt",default);Check(executor.Calls.Count==2,"file executor");
         string dir=Path.Combine(Path.GetTempPath(),"pane021-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
@@ -58,6 +59,26 @@ static partial class Program
             timer.Restart();Check((await service.PreviewAsync(new(dir,"folder",FileCategory.Folder,null,null),default)).FolderItems==7,"folder");Console.WriteLine($"preview folder ms={timer.Elapsed.TotalMilliseconds:F3}");
             Console.WriteLine($"file-window assertions={checks-before}");
         }finally{Directory.Delete(dir,true);}
+    }
+    static async Task TimeoutTests(){
+        int code=0;
+        var budgets=new List<int>();
+        int Endpoint(string query,int offset,int count,int sort,EverythingIpc.Row row,out int total,int timeout,Microsoft.Win32.SafeHandles.SafeWaitHandle cancel,int[] info){
+            budgets.Add(timeout);total=5;
+            if(code==-2)Thread.Sleep(timeout==3000?200:timeout);
+            return code;
+        }
+        var ipc=new EverythingIpc(Endpoint);
+        var service=new FileSearch(ipc,new FakeExecutor());
+        foreach(var pair in new[]{(0,Pane.Localization.Strings.Launcher_EverythingNotRunning),(-1,Pane.Localization.Strings.Launcher_EverythingUnavailable),(-2,Pane.Localization.Strings.Launcher_EverythingTimeout)}){
+            code=pair.Item1;
+            try{await service.SearchAsync(new("fixture",FileCategory.All,FileSort.Modified),1,10,default);Check(false,"missing IPC error");}
+            catch(FileSearchUnavailableException error){Check(error.Message==pair.Item2&&budgets.Last()==3000,"page failure and timeout budget");}
+        }
+        var launcher=new EverythingSearch(ipc);
+        Check((await launcher.SearchAsync("fixture",10,default)).Count==0&&budgets.Last()==150,"launcher silent timeout");
+        var counts=await service.CountsAsync("fixture",FileCategory.All,5);
+        Check(counts?.Count==1&&counts[FileCategory.All]==5&&budgets.Skip(3).All(b=>b==150),"category timeout preserves other counts");
     }
     static async Task FilePerformance(){
         string dir=Path.Combine(Path.GetTempPath(),"pane021-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);

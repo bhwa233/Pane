@@ -117,6 +117,7 @@ public sealed partial class App
                 else live.OnShown();
             }
             tabs.SelectionChanged += (_, _) => ActivatePage();
+            tabs.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
             var close = new KeyboardAccelerator { Key = Windows.System.VirtualKey.W, Modifiers = Windows.System.VirtualKeyModifiers.Control };
             close.Invoked += (_, args) =>
             {

@@ -17,13 +17,14 @@ internal sealed class PaneCaret
     readonly TextBox box;
     Shape? caret;
     bool pending;
+    int retries;
 
     PaneCaret(TextBox box)
     {
         this.box = box;
         // 光标图形在第一次需要时才建，控件重建模板时也会换新的，所以这些时机都看一眼
-        box.Loaded += (_, _) => Check();
-        box.GotFocus += (_, _) => Check();
+        box.Loaded += (_, _) => Check(resetRetries: true);
+        box.GotFocus += (_, _) => Check(resetRetries: true);
         box.SelectionChanged += (_, _) => Check();
         box.TextChanged += (_, _) => Check();
         box.ActualThemeChanged += (_, _) => Paint();
@@ -32,9 +33,10 @@ internal sealed class PaneCaret
 
     public static void Attach(TextBox box) => _ = new PaneCaret(box);
 
-    // 图形可能在事件之后才建出来，下一帧再找
-    void Check()
+    // 图形可能在事件之后才建出来，下一帧再找；从 Collapsed 切 Visible 时可能多晚几帧
+    void Check(bool resetRetries = false)
     {
+        if (resetRetries) retries = 6;
         if (pending || Valid()) return;
         pending = true;
         CompositionTarget.Rendering += Next;
@@ -46,7 +48,16 @@ internal sealed class PaneCaret
         pending = false;
         if (Valid()) return;
         caret = Find(box);
-        if (caret is null) return;
+        if (caret is null)
+        {
+            if (retries > 0 && box.FocusState != FocusState.Unfocused)
+            {
+                retries--;
+                Check();
+            }
+            return;
+        }
+        retries = 0;
         caret.CompositeMode = ElementCompositeMode.SourceOver;
         Paint();
     }

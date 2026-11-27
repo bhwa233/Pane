@@ -1946,4 +1946,256 @@
   <data name="Notes_ReminderInvalidMinutes" xml:space="preserve"><value>請輸入 1 到 {0} 之間的整數。</value></data>
   <data name="Notes_ReminderCancel" xml:space="preserve"><value>取消提醒</value></data>
   <data name="Notes_ReminderCancelled" xml:space="preserve"><value>已取消提醒</value></data>
+  <data name="Clipboard_RevealInExplorer" xml:space="preserve">
+    <value>在檔案總管中顯示</value>
+  </data>
+  <data name="Common_Add" xml:space="preserve">
+    <value>新增</value>
+  </data>
+  <data name="Common_FilterImages" xml:space="preserve">
+    <value>圖片</value>
+  </data>
+  <data name="Common_FilterPrograms" xml:space="preserve">
+    <value>程式</value>
+  </data>
+  <data name="Common_FilterZip" xml:space="preserve">
+    <value>ZIP 壓縮檔</value>
+  </data>
+  <data name="DialogSearch_ExplorerHint" xml:space="preserve">
+    <value>跳到檔案總管目前的資料夾（Ctrl+G）</value>
+  </data>
+  <data name="DialogSearch_Files" xml:space="preserve">
+    <value>檔案</value>
+  </data>
+  <data name="DialogSearch_FillName" xml:space="preserve">
+    <value>填入檔名</value>
+  </data>
+  <data name="DialogSearch_FilterChip" xml:space="preserve">
+    <value>僅顯示{0}</value>
+  </data>
+  <data name="DialogSearch_Folders" xml:space="preserve">
+    <value>資料夾</value>
+  </data>
+  <data name="DialogSearch_Jump" xml:space="preserve">
+    <value>跳轉</value>
+  </data>
+  <data name="DialogSearch_NoMatches" xml:space="preserve">
+    <value>沒有符合的檔案或資料夾</value>
+  </data>
+  <data name="DialogSearch_OpenNow" xml:space="preserve">
+    <value>開啟</value>
+  </data>
+  <data name="DialogSearch_Placeholder" xml:space="preserve">
+    <value>搜尋檔案和資料夾</value>
+  </data>
+  <data name="DialogSearch_RecentHint" xml:space="preserve">
+    <value>已開啟和最近使用的資料夾（Ctrl+Shift+G）</value>
+  </data>
+  <data name="DialogSearch_SaveHere" xml:space="preserve">
+    <value>儲存到此處</value>
+  </data>
+  <data name="DialogSearch_Title" xml:space="preserve">
+    <value>對話方塊搜尋</value>
+  </data>
+  <data name="DialogSearch_UseName" xml:space="preserve">
+    <value>使用此檔名</value>
+  </data>
+  <data name="DialogSearch_ViewAllHint" xml:space="preserve">
+    <value>檢視全部</value>
+  </data>
+  <data name="Files_DialogFolder" xml:space="preserve">
+    <value>選擇資料夾</value>
+  </data>
+  <data name="Files_DialogOpen" xml:space="preserve">
+    <value>開啟</value>
+  </data>
+  <data name="Files_DialogSave" xml:space="preserve">
+    <value>另存為</value>
+  </data>
+  <data name="Files_DialogTarget" xml:space="preserve">
+    <value>「{0}」對話方塊 · {1}</value>
+  </data>
+  <data name="Files_DialogTargetNoApp" xml:space="preserve">
+    <value>「{0}」對話方塊</value>
+  </data>
+  <data name="Files_ExitDialog" xml:space="preserve">
+    <value>不再為對話方塊選擇</value>
+  </data>
+  <data name="Launcher_AlwaysRunAsAdmin" xml:space="preserve">
+    <value>總是以管理員身份執行</value>
+  </data>
+  <data name="Launcher_AlwaysRunAsAdminOff" xml:space="preserve">
+    <value>已取消總是以管理員身份執行</value>
+  </data>
+  <data name="Launcher_AlwaysRunAsAdminOn" xml:space="preserve">
+    <value>已設為總是以管理員身份執行</value>
+  </data>
+  <data name="Launcher_EverythingTimeout" xml:space="preserve">
+    <value>Everything 沒有及時回應，請稍後再試</value>
+  </data>
+  <data name="Launcher_Group_Best" xml:space="preserve">
+    <value>最佳結果</value>
+  </data>
+  <data name="Launcher_SetAppHotkey" xml:space="preserve">
+    <value>設定快速鍵</value>
+  </data>
+  <data name="Launcher_StopAlwaysRunAsAdmin" xml:space="preserve">
+    <value>取消總是以管理員身份執行</value>
+  </data>
+  <data name="Settings_Appearance_Description" xml:space="preserve">
+    <value>主題、顏色、玻璃效果、字型和應用程式圖示</value>
+  </data>
+  <data name="Settings_Appearance_Theme" xml:space="preserve">
+    <value>主題與玻璃</value>
+  </data>
+  <data name="Settings_DialogSearch" xml:space="preserve">
+    <value>搜尋</value>
+  </data>
+  <data name="Settings_DialogSearch_Enter" xml:space="preserve">
+    <value>Enter 鍵的操作</value>
+  </data>
+  <data name="Settings_DialogSearch_EnterDescription" xml:space="preserve">
+    <value>在「開啟」對話方塊的搜尋結果中選取檔案時生效；另一項操作改用 Shift+Enter</value>
+  </data>
+  <data name="Settings_DialogSearch_EnterFill" xml:space="preserve">
+    <value>僅填入檔名</value>
+  </data>
+  <data name="Settings_DialogSearch_EnterOpen" xml:space="preserve">
+    <value>直接開啟</value>
+  </data>
+  <data name="Settings_DialogSearch_Filter" xml:space="preserve">
+    <value>依對話方塊的檔案類型篩選</value>
+  </data>
+  <data name="Settings_DialogSearch_FilterDescription" xml:space="preserve">
+    <value>對話方塊限定了檔案類型時，搜尋結果中僅顯示這些類型的檔案</value>
+  </data>
+  <data name="Settings_DialogSearch_Show" xml:space="preserve">
+    <value>在對話方塊下方顯示搜尋框</value>
+  </data>
+  <data name="Settings_DialogSearch_ShowDescription" xml:space="preserve">
+    <value>「開啟 / 另存新檔」對話方塊出現時在其下方顯示搜尋框；對話方塊位於前景時，按啟動器熱鍵可直接開始搜尋</value>
+  </data>
+  <data name="Settings_Gestures_ConfigFilter" xml:space="preserve">
+    <value>WGestures 設定</value>
+  </data>
+  <data name="Settings_Hotkeys" xml:space="preserve">
+    <value>快速鍵</value>
+  </data>
+  <data name="Settings_Hotkeys_Activation" xml:space="preserve">
+    <value>全域</value>
+  </data>
+  <data name="Settings_Hotkeys_ActivationNote" xml:space="preserve">
+    <value>在任意程式中均可使用；與其他程式的快速鍵衝突時顯示佔用情況</value>
+  </data>
+  <data name="Settings_Hotkeys_AddApp" xml:space="preserve">
+    <value>新增應用程式</value>
+  </data>
+  <data name="Settings_Hotkeys_AppMissing" xml:space="preserve">
+    <value>找不到這個應用程式，可能已解除安裝</value>
+  </data>
+  <data name="Settings_Hotkeys_AppOccupied" xml:space="preserve">
+    <value>已被其他程式佔用，未生效</value>
+  </data>
+  <data name="Settings_Hotkeys_AppOff" xml:space="preserve">
+    <value>啟動器停用或快速鍵暫停時不生效</value>
+  </data>
+  <data name="Settings_Hotkeys_Apps" xml:space="preserve">
+    <value>應用程式快速鍵</value>
+  </data>
+  <data name="Settings_Hotkeys_AppsNote" xml:space="preserve">
+    <value>按下後啟動此應用程式，已執行時切換到其視窗，有多個視窗時依次切換；也可在啟動器中選取應用程式後按 Ctrl+K 設定</value>
+  </data>
+  <data name="Settings_Hotkeys_AppSub" xml:space="preserve">
+    <value>啟動或切換到此應用程式</value>
+  </data>
+  <data name="Settings_Hotkeys_Description" xml:space="preserve">
+    <value>集中管理全部快速鍵，可直接修改；重複或被佔用時顯示提示</value>
+  </data>
+  <data name="Settings_Hotkeys_Dialog" xml:space="preserve">
+    <value>檔案對話方塊</value>
+  </data>
+  <data name="Settings_Hotkeys_DialogNote" xml:space="preserve">
+    <value>僅在「開啟 / 另存新檔」對話方塊位於前景時生效，可與全域快速鍵相同</value>
+  </data>
+  <data name="Settings_Hotkeys_DoubleTapFullscreen" xml:space="preserve">
+    <value>全螢幕程式中不回應連按兩下</value>
+  </data>
+  <data name="Settings_Hotkeys_DoubleTapFullscreenDescription" xml:space="preserve">
+    <value>遊戲、影片全螢幕時，連按兩下修飾鍵不呼出；組合鍵照常</value>
+  </data>
+  <data name="Settings_Hotkeys_SearchApp" xml:space="preserve">
+    <value>搜尋要新增的應用程式</value>
+  </data>
+  <data name="Settings_Launcher_LearnSelections" xml:space="preserve">
+    <value>記住搜尋時的選擇</value>
+  </data>
+  <data name="Settings_Launcher_LearnSelectionsDescription" xml:space="preserve">
+    <value>同樣的輸入下次把選過的放在最前，只存本機</value>
+  </data>
+  <data name="Settings_NavGroup_Input" xml:space="preserve">
+    <value>搜尋與輸入</value>
+  </data>
+  <data name="Settings_NavGroup_Mouse" xml:space="preserve">
+    <value>滑鼠與視窗</value>
+  </data>
+  <data name="Settings_Super_AddApp" xml:space="preserve">
+    <value>新增應用程式</value>
+  </data>
+  <data name="Settings_Super_AppKey" xml:space="preserve">
+    <value>按 {0} 開啟</value>
+  </data>
+  <data name="Settings_Super_Apps" xml:space="preserve">
+    <value>常用應用程式</value>
+  </data>
+  <data name="Settings_Super_AppsDescription" xml:space="preserve">
+    <value>沒有選取內容時，超級面板列出這些應用程式，按 1～8 直接開啟。最多 8 個，和啟動器首頁的釘選分開設定</value>
+  </data>
+  <data name="Settings_Super_AppSearchPlaceholder" xml:space="preserve">
+    <value>搜尋應用程式</value>
+  </data>
+  <data name="Settings_Super_AppsFull" xml:space="preserve">
+    <value>已有 8 個，先移除一個再新增</value>
+  </data>
+  <data name="Settings_Super_FromHome" xml:space="preserve">
+    <value>從啟動器首頁新增</value>
+  </data>
+  <data name="Settings_Super_FromHomeDescription" xml:space="preserve">
+    <value>啟動器首頁已釘選、這裡還沒有的應用程式，點一下新增</value>
+  </data>
+  <data name="Startup_ElevatedInstance" xml:space="preserve">
+    <value>Pane 正以管理員身份執行，無法從這裡開啟。請透過系統匣圖示使用，或從系統匣選單結束後重新開啟。</value>
+  </data>
+  <data name="SuperPanel_AppMissing" xml:space="preserve">
+    <value>找不到這個應用程式，可能已解除安裝</value>
+  </data>
+  <data name="SuperPanel_FileSearch" xml:space="preserve">
+    <value>檔案搜尋</value>
+  </data>
+  <data name="SuperPanel_NoApps" xml:space="preserve">
+    <value>還沒有常用應用程式</value>
+  </data>
+  <data name="Notes_CapsuleBarHide" xml:space="preserve">
+    <value>隱藏便箋膠囊</value>
+  </data>
+  <data name="Notes_CapsuleBarShow" xml:space="preserve">
+    <value>顯示便箋膠囊</value>
+  </data>
+  <data name="Launcher_SaveNote" xml:space="preserve">
+    <value>存為便箋</value>
+  </data>
+  <data name="Launcher_NewDesktopNote" xml:space="preserve">
+    <value>貼為桌面便箋</value>
+  </data>
+  <data name="Launcher_SaveNoteTarget" xml:space="preserve">
+    <value>存為便箋「{0}」</value>
+  </data>
+  <data name="Launcher_NewDesktopNoteTarget" xml:space="preserve">
+    <value>貼為桌面便箋「{0}」</value>
+  </data>
+  <data name="Launcher_SaveAttachmentNote" xml:space="preserve">
+    <value>儲存這段文字到便箋</value>
+  </data>
+  <data name="Launcher_PinAttachmentNote" xml:space="preserve">
+    <value>把這段文字貼到桌面</value>
+  </data>
 </root>

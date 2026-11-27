@@ -59,7 +59,104 @@ public sealed partial class SettingsView
             Render();
         })));
         Group(Strings.Settings_Super_ExcludedPrograms, programs.ToArray(), Strings.Settings_Super_ExcludedProgramsDescription);
+        RenderSuperApps(p);
         RenderSuperActions(p);
+    }
+
+    // 常用应用（148，issue 88）：没选中内容时常用面板列出的应用，最多 8 个
+    string? superAppQuery;
+    StackPanel? superAppResults;
+
+    void RenderSuperApps(SuperPanelSettings p)
+    {
+        var catalog = app.AppIcons.Apps().GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+        var ids = (p.Apps ?? []).ToList();
+        bool full = ids.Count >= SuperPanelSettings.MaxApps;
+        var rows = new List<FrameworkElement>();
+        for (int i = 0; i < ids.Count; i++)
+        {
+            var id = ids[i];
+            int pos = i;
+            catalog.TryGetValue(id, out var info);
+            var tools = new List<FrameworkElement>();
+            if (pos > 0) tools.Add(IconButton("U", Strings.Common_MoveUp, () => { SaveSuper(x => { var list = (x.Apps ?? []).ToList(); if (pos < list.Count) (list[pos - 1], list[pos]) = (list[pos], list[pos - 1]); return x with { Apps = list.ToArray() }; }); Render(); }));
+            tools.Add(IconButton("close", Strings.Common_Remove, () => { SaveSuper(x => x with { Apps = (x.Apps ?? []).Where(a => a != id).ToArray() }); Render(); }));
+            rows.Add(ListRow(AppIcon(info?.Icon), Text(info?.Name ?? id, LabelProto), info == null ? Strings.SuperPanel_AppMissing : string.Format(Strings.Settings_Super_AppKey, (object?)(pos + 1)), false, tools.ToArray()));
+        }
+        if (full) rows.Add(AddRow(Text(Strings.Settings_Super_AppsFull, DescProto)));
+        else rows.Add(superAppQuery == null
+            ? AddRow(Button(Strings.Settings_Super_AddApp, "plus", () => { superAppQuery = ""; Render(); }))
+            : SuperAppSearch(catalog.Values, ids));
+        var home = app.Store.Current.Launcher.PinnedApps.Where(id => id.StartsWith("app:", StringComparison.Ordinal) && !ids.Contains(id) && catalog.ContainsKey(id)).ToList();
+        if (home.Count > 0)
+        {
+            var chips = new WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
+            foreach (var id in home)
+            {
+                var info = catalog[id];
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                var icon = AppIcon(info.Icon);
+                icon.Width = icon.Height = 18;
+                content.Children.Add(icon);
+                content.Children.Add(Text(info.Name, SmallProto));
+                var chip = new Border
+                {
+                    Height = PaneTokens.ControlSm, CornerRadius = new CornerRadius(PaneTokens.ControlSm / 2), Padding = new Thickness(8, 0, 12, 0), BorderThickness = new Thickness(1),
+                    Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, Opacity = full ? 0.4 : 1, Child = content,
+                };
+                if (!full) chip.Tapped += (_, _) => { SaveSuper(x => (x.Apps ?? []).Contains(id) || (x.Apps?.Length ?? 0) >= SuperPanelSettings.MaxApps ? x : x with { Apps = [.. x.Apps ?? [], id] }); Render(); };
+                chips.Children.Add(chip);
+            }
+            rows.Add(Row(Strings.Settings_Super_FromHome, Strings.Settings_Super_FromHomeDescription, chips));
+        }
+        Group(Strings.Settings_Super_Apps, rows.ToArray(), Strings.Settings_Super_AppsDescription);
+    }
+
+    FrameworkElement SuperAppSearch(IEnumerable<AppIconInfo> all, List<string> taken)
+    {
+        var box = Field(Strings.Settings_Super_AppSearchPlaceholder, 260);
+        box.Text = superAppQuery ?? "";
+        superAppResults = new StackPanel { Spacing = 2 };
+        var candidates = all.Where(a => !taken.Contains(a.Id)).ToList();
+        void Fill()
+        {
+            superAppResults!.Children.Clear();
+            var q = (superAppQuery ?? "").Trim();
+            if (q.Length == 0) return;
+            foreach (var a in candidates.Where(a => a.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).Take(6))
+            {
+                var pick = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 6, 8, 6), CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+                pick.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                pick.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var icon = AppIcon(a.Icon);
+                icon.Width = icon.Height = 24;
+                pick.Children.Add(icon);
+                var name = Text(a.Name, LabelProto);
+                Grid.SetColumn(name, 1);
+                pick.Children.Add(name);
+                pick.PointerEntered += (_, _) => pick.Background = SelectedProto.Background;
+                pick.PointerExited += (_, _) => pick.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                pick.Tapped += (_, _) =>
+                {
+                    SaveSuper(x => (x.Apps ?? []).Contains(a.Id) || (x.Apps?.Length ?? 0) >= SuperPanelSettings.MaxApps ? x : x with { Apps = [.. x.Apps ?? [], a.Id] });
+                    superAppQuery = (app.Store.Current.SuperPanel.Apps?.Length ?? 0) >= SuperPanelSettings.MaxApps ? null : "";
+                    Render();
+                };
+                superAppResults.Children.Add(pick);
+            }
+            if (superAppResults.Children.Count == 0) superAppResults.Children.Add(Text(Strings.Common_NotFound, DescProto));
+        }
+        box.TextChanged += (_, _) => { superAppQuery = box.Text; Fill(); };
+        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) { superAppQuery = null; Render(); e.Handled = true; } };
+        box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.StartBringIntoView(); };
+        Fill();
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        head.Children.Add(Wrap(box));
+        head.Children.Add(Button(Strings.Common_Cancel, null, () => { superAppQuery = null; Render(); }));
+        var panel = new StackPanel { Spacing = 6, Padding = new Thickness(14, 10, 14, 10) };
+        panel.Children.Add(head);
+        panel.Children.Add(superAppResults);
+        return panel;
     }
 
     // 面板里的动作（2026-10-30，原型 settings.js「面板里的动作」）：照启动器动作行，显示的在前、按顺序，可上移；关掉的排在后面。
@@ -98,20 +195,33 @@ public sealed partial class SettingsView
 
     // 文件对话框跳转（2026-11-01，046，用户：Ctrl+G 也要能在设置里调）。两个组合键只在「打开 / 另存为」对话框在前台时注册，
     // 所以不和启动器、剪贴板的全局热键比较，只防两个互相重复；被占用的提示来自服务上次注册的结果。关掉总开关时其余各项变灰（同超级面板）
-    void RenderFolderJump()
+    // 两个快捷键行：文件对话框分区和快捷键页共用
+    FrameworkElement[] FolderJumpHotkeyRows()
     {
         var f = app.Store.Current.FolderJump;
         var jump = Hotkey(f.Jump, f.Menu, h => SaveFolderJump(x => x with { JumpHotkey = h == FolderJumpSettings.DefaultJump ? null : h }));
         var menu = Hotkey(f.Menu, f.Jump, h => SaveFolderJump(x => x with { MenuHotkey = h == FolderJumpSettings.DefaultMenu ? null : h }));
+        var problem = app.FolderJump?.HotkeyProblem;
+        return [problem != null ? Row(Strings.Settings_FolderJump_CurrentFolder, Strings.Settings_Hotkey_ConflictDescription, Status(false, problem), jump)
+                                : Row(Strings.Settings_FolderJump_CurrentFolder, Strings.Settings_FolderJump_CurrentFolderDescription, jump),
+                Row(Strings.Common_ChooseFolder, Strings.Settings_FolderJump_ChooseFolderDescription, menu)];
+    }
+
+    void RenderFolderJump()
+    {
+        var f = app.Store.Current.FolderJump;
         var auto = Switch(f.AutoJump, v => SaveFolderJump(x => x with { AutoJump = v }));
         var recent = Switch(f.ShowRecent, v => SaveFolderJump(x => x with { ShowRecent = v }));
-        // 047（用户：开了三个资源管理器，Ctrl+G 只跳其中一个）：默认跳最近用过的那个（同 Listary），想自己挑的改成弹菜单
         var many = Seg([("recent", Strings.Settings_FolderJump_Recent), ("menu", Strings.Settings_FolderJump_Menu)], f.MenuWhenMany ? "menu" : "recent", v => SaveFolderJump(x => x with { MenuWhenMany = v == "menu" }));
-        var problem = app.FolderJump?.HotkeyProblem;   // 总开关（046）挪到「能力」页（055）
-        Group(Strings.Settings_FolderJump_Hotkeys,
-            problem != null ? Row(Strings.Settings_FolderJump_CurrentFolder, Strings.Settings_Hotkey_ConflictDescription, Status(false, problem), jump)
-                            : Row(Strings.Settings_FolderJump_CurrentFolder, Strings.Settings_FolderJump_CurrentFolderDescription, jump),
-            Row(Strings.Common_ChooseFolder, Strings.Settings_FolderJump_ChooseFolderDescription, menu));
+        Group(Strings.Settings_FolderJump_Hotkeys, FolderJumpHotkeyRows());
+        var bar = Switch(f.SearchBar, v => { SaveFolderJump(x => x with { SearchBar = v }); Later(); });
+        var enter = Seg([("open", Strings.Settings_DialogSearch_EnterOpen), ("fill", Strings.Settings_DialogSearch_EnterFill)], f.OpenOnEnter ? "open" : "fill", v => SaveFolderJump(x => x with { OpenOnEnter = v == "open" }));
+        var byType = Switch(f.FilterByType, v => SaveFolderJump(x => x with { FilterByType = v }));
+        Enable(enter, f.SearchBar); Enable(byType, f.SearchBar);
+        Group(Strings.Settings_DialogSearch,
+            Row(Strings.Settings_DialogSearch_Show, Strings.Settings_DialogSearch_ShowDescription, bar),
+            Row(Strings.Settings_DialogSearch_Enter, Strings.Settings_DialogSearch_EnterDescription, enter),
+            Row(Strings.Settings_DialogSearch_Filter, Strings.Settings_DialogSearch_FilterDescription, byType));
         Group(Strings.Settings_FolderJump_Behavior,
             Row(Strings.Settings_FolderJump_MultipleWindows, f.MenuWhenMany ? Strings.Settings_FolderJump_MultipleMenuDescription : Strings.Settings_FolderJump_MultipleRecentDescription, many),
             Row(Strings.Settings_FolderJump_Automatic, Strings.Settings_FolderJump_AutomaticDescription, auto),
@@ -124,9 +234,7 @@ public sealed partial class SettingsView
     // 选一个程序（.exe），返回完整路径（引擎按完整路径匹配）
     async Task<string?> PickProgram()
     {
-        var picker = new Windows.Storage.Pickers.FileOpenPicker();
-        picker.FileTypeFilter.Add(".exe");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, Microsoft.UI.Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId));
-        return (await picker.PickSingleFileAsync())?.Path;
+        try { return await FolderPicker.PickFileAsync(SettingsWindow, [(Strings.Common_FilterPrograms, "*.exe")]); }
+        catch (Exception e) { app.ReportFailure(Strings.Common_ChooseFile, e); return null; }
     }
 }

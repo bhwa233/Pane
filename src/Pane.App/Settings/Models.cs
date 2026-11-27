@@ -3,6 +3,8 @@ namespace Pane.Settings;
 public enum ThemeMode { System, Light, Dark }
 public sealed record PaneSettings(int Version, GeneralSettings General, LauncherSettings Launcher, ClipboardSettings Clipboard) { AiSettings ai=new(); public AiSettings Ai { get=>ai; init=>ai=value??new(); } IconSettings icons=new(); public IconSettings Icons { get=>icons; init=>icons=value??new(); } SuperPanelSettings superPanel=new(); public SuperPanelSettings SuperPanel { get=>superPanel; init=>superPanel=value??new(); } UpdateSettings update=new(); public UpdateSettings Update { get=>update; init=>update=value??new(); } FolderJumpSettings folderJump=new(); public FolderJumpSettings FolderJump { get=>folderJump; init=>folderJump=value??new(); }
     WordsSettings words=new(); public WordsSettings Words { get=>words; init=>words=value??new(); }
+    public bool LauncherSwitchesRestored { get; init; }
+    public long LauncherSwitchesRestoredAt { get; init; }
     StorageSettings storage=new(); public StorageSettings Storage { get=>storage; init=>storage=value??new(); }
     public Dictionary<Guid,LauncherPosition?>? DesktopNotes { get; init; }
     /// <summary>桌面便签的表面形态（galaxy surface_state 对齐）：键为便签 id；1 = 编辑面（pad），缺省或 0 = 贴纸面（tile）。</summary>
@@ -19,6 +21,8 @@ public sealed record PaneSettings(int Version, GeneralSettings General, Launcher
     /// <summary>每屏每条边的队列状态：键为 "{MonitorId}|{Edge}"。Start = 队列起点，Scroll = 溢出滚动偏移，
     /// Collapsed = 主胶囊收起成员。重启按屏幕身份恢复，缺失屏幕回退可用屏幕并夹紧。</summary>
     public Dictionary<string,NoteCapsuleQueue>? NoteCapsuleQueues { get; init; }
+    /// <summary>手动隐藏便签胶囊队列条（主胶囊右键 / 托盘菜单切换）。</summary>
+    public bool NoteCapsuleBarHidden { get; init; }
     /// <summary>首次折叠的一次性提示已经显示过（notes-mvp §6）。</summary>
     public DesktopTrafficSettings? DesktopTraffic { get; init; }
     public bool TrafficServiceInstallOffered { get; init; }
@@ -37,10 +41,13 @@ public sealed record PaneSettings(int Version, GeneralSettings General, Launcher
 // 停靠时 X / Y 是相对该屏工作区的 DIP（左右纵排沿边向下、顶部横排沿边向右），悬浮时是自由坐标；Order 是队内顺序。
 public sealed record NoteCapsuleLayout(bool Folded, bool Hidden, NoteCapsuleSlot? Slot);
 public sealed record NoteCapsuleSlot(string MonitorId, int Edge, double X, double Y, int Order);
-public sealed record NoteCapsuleQueue(double Start, bool Collapsed, double Scroll);
+public sealed record NoteCapsuleQueue(double Start, bool Collapsed, double Scroll, bool Topmost = true);
 // 文件对话框跳转（设计加，2026-11-01，046）：用户要能在设置里调。Ctrl+G / Ctrl+Shift+G 可改（null = 默认组合）；
 // AutoJump = 对话框刚打开时自动跳到最近用过的资源管理器文件夹（只跳一次）；ShowRecent = 菜单里列出最近用过的文件夹；MenuWhenMany（047）= 开着多个资源管理器时 Ctrl+G 改为弹菜单让用户选
-public sealed record FolderJumpSettings(bool Enabled=true, Hotkey? JumpHotkey=null, Hotkey? MenuHotkey=null, bool AutoJump=false, bool ShowRecent=true, bool MenuWhenMany=false)
+// 设计加（2026-11-23，107）：对话框下方的搜索框——SearchBar 总开关（默认开）；OpenOnEnter：「打开」对话框里选中文件按 Enter 直接打开（默认），false = 仅填入文件名；
+// FilterByType：对话框限定了文件类型时只给这些类型的文件
+public sealed record FolderJumpSettings(bool Enabled=true, Hotkey? JumpHotkey=null, Hotkey? MenuHotkey=null, bool AutoJump=false, bool ShowRecent=true, bool MenuWhenMany=false,
+    bool SearchBar=true, bool OpenOnEnter=true, bool FilterByType=true)
 {
     public static readonly Hotkey DefaultJump=new(KeyModifiers.Ctrl,(ushort)'G'), DefaultMenu=new(KeyModifiers.Ctrl|KeyModifiers.Shift,(ushort)'G');
     [System.Text.Json.Serialization.JsonIgnore] public Hotkey Jump=>JumpHotkey??DefaultJump;
@@ -71,9 +78,13 @@ public sealed record SuperPanelSettings(bool Enabled=true, SuperPanelButton Trig
     public string[]? Actions { get; init; }
     public const int MaxActions=6;
     public static string[] DefaultActions(IEnumerable<string> aiActionIds)=>[.. aiActionIds.Select(id=>"ai:"+id).Append("search").Append("copy").Take(MaxActions)];
+    /// <summary>常用面板的应用（148，2026-11-26，issue 88）：应用 id，按显示顺序，最多 <see cref="MaxApps"/> 个。</summary>
+    public string[]? Apps { get; init; }
+    public const int MaxApps=8;
 }
 public sealed record GlassThemeParameters(double TintOpacity, double LuminosityOpacity, double Saturation, double Highlight, double Shadow, double ExtraBlur);
-public sealed record GeneralSettings(bool StartWithWindows, bool ShowTrayIcon, ThemeMode Theme, string AccentColor, double PanelRadius, double MotionSpeed, GlassThemeParameters GlassLight, GlassThemeParameters GlassDark) { /* 界面字体（设计加，2026-10-30）：本机字体的字族名；null = 默认（MiSans VF，没装时微软雅黑）。重启后生效 */ public string? UiFont { get; init; } /* 界面语言（设计加，2026-11-02，任务 048）：null = 跟随系统（繁体系统用繁体，其余用简体）；"zh-Hans" / "zh-Hant"，以后加 "en"。重启后生效 */ public string? UiLanguage { get; init; } }
+public sealed record GeneralSettings(bool StartWithWindows, bool ShowTrayIcon, ThemeMode Theme, string AccentColor, double PanelRadius, double MotionSpeed, GlassThemeParameters GlassLight, GlassThemeParameters GlassDark,
+    bool DoubleTapPauseInFullscreen=true) { /* 界面字体（设计加，2026-10-30）：本机字体的字族名；null = 默认（MiSans VF，没装时微软雅黑）。重启后生效 */ public string? UiFont { get; init; } /* 界面语言（设计加，2026-11-02，任务 048）：null = 跟随系统（繁体系统用繁体，其余用简体）；"zh-Hans" / "zh-Hant"，以后加 "en"。重启后生效 */ public string? UiLanguage { get; init; } }
 // DoubleTap（设计加，2026-11-04，054，issue 18）：true = 连按两下单个修饰键呼出，这时 Modifiers = None，
 // VirtualKey 只能是左右区分的修饰键 VK_LSHIFT / VK_RSHIFT / VK_LCONTROL / VK_RCONTROL / VK_LMENU / VK_RMENU（0xA0～0xA5）。
 // 只有启动器和剪贴板的热键允许这样设；不能用 RegisterHotKey 注册，宿主改用键盘钩子识别，没选时不挂钩子
@@ -84,6 +95,8 @@ public sealed record Hotkey(KeyModifiers Modifiers, ushort VirtualKey)
 }
 public enum KeepInputMode { Clear, OneMinute, Always }
 public sealed record FavoriteEntry(string Path, bool IsFolder);
+// 设计加（2026-11-25，计划 B，issue 67 / 62，任务 122）：应用快捷键。
+public sealed record AppHotkey(string AppId, string Name, Hotkey Hotkey);
 public sealed record AppAliasEntry(string AppId, string Name, string[] Aliases);
 // 不在搜索中显示的条目（设计加，2026-11-13，issue 49，任务 098）：Name 是隐藏时的标题，索引里找不到时设置页用它显示
 public sealed record HiddenItemEntry(string Id, string Name);
@@ -108,8 +121,15 @@ public sealed record LauncherSettings(Hotkey Hotkey, LauncherPosition? Position=
     public bool ExpandOnOpen { get; init; }
     // 设计加（2026-11-09，issue 39）：用关键字搜网页时记下搜过的词（见 IWebSearchHistory），默认开；旧设置文件没有这一项时为 true
     public bool RememberWebSearches { get; init; } = true;
+    // 设计加（2026-11-25，issue 69 / 86，任务 121）：记住「输入什么、选了哪个」，同样的输入下次把选过的放进「最佳结果」（见 ISearchMemory），默认开
+    public bool LearnSelections { get; init; } = true;
     FavoriteEntry[] favorites=[];
     public FavoriteEntry[] Favorites { get=>favorites; init=>favorites=value??[]; }
+    AppHotkey[] appHotkeys=[];
+    public AppHotkey[] AppHotkeys { get=>appHotkeys; init=>appHotkeys=value??[]; }
+    // 设计加（2026-11-26，issue 92，任务 146）：「总是以管理员身份运行」的应用 id（启动器 Ctrl+K 里开关）
+    string[] adminApps=[];
+    public string[] AdminApps { get=>adminApps; init=>adminApps=value??[]; }
     AppAliasEntry[] appAliases=[];
     public AppAliasEntry[] AppAliases { get=>appAliases; init=>appAliases=value??[]; }
     QuickLink[] quickLinks=[];
@@ -138,11 +158,12 @@ public sealed record LauncherSettings(Hotkey Hotkey, LauncherPosition? Position=
     HiddenItemEntry[] hiddenItems=[];
     public HiddenItemEntry[] HiddenItems { get=>hiddenItems; init=>hiddenItems=value??[]; }
     // 启动器的动作行（设计加，2026-10-29）：顺序就是显示顺序，不在里面的不显示。
-    // Id：ai:translate、ai:ask、files、ai:<预设动作 Id>、web:<搜索站点的关键字>；认不出的 Id 界面跳过
+    // Id：ai:translate、ai:ask、files、note:save、note:desktop、ai:<预设动作 Id>、web:<搜索站点的关键字>；认不出的 Id 界面跳过
     string[] actionRow=DefaultActionRow();
-    public string[] ActionRow { get=>actionRow; init=>actionRow=value??DefaultActionRow(); }
-    internal static string[] DefaultActionRow()=>["ai:translate","ai:ask","files","ai:summary","web:bing","web:bd"];
-    // 关键字直达（设计加，2026-11-03，052，issue 11 / 12）：启动器里「关键字 空格 内容」直接翻译、问 AI、进文件窗口。
+    public string[] ActionRow { get=>actionRow; init=>actionRow=value==null||IsOldDefaultActionRow(value)?DefaultActionRow():value; }
+    static bool IsOldDefaultActionRow(string[] v)=>v.Length==6&&v[0]=="ai:translate"&&v[1]=="ai:ask"&&v[2]=="files"&&v[3]=="ai:summary"&&v[4]=="web:bing"&&v[5]=="web:bd";
+    internal static string[] DefaultActionRow()=>["ai:translate","ai:ask","files","ai:summary","note:save","note:desktop","web:bing","web:bd"];
+    // 关键字直达（设计加，2026-11-03，052，issue 11 / 12）：启动器里「关键字 空格 内容」直接翻译、问 AI、进文件窗口、添便签。
     // 关键字不含空格、不分大小写；空数组 = 不用；和搜索站点的关键字重复时站点优先
     string[] translateKeywords=DefaultTranslateKeywords();
     public string[] TranslateKeywords { get=>translateKeywords; init=>translateKeywords=value??DefaultTranslateKeywords(); }
@@ -151,6 +172,9 @@ public sealed record LauncherSettings(Hotkey Hotkey, LauncherPosition? Position=
     public string[] AskKeywords { get=>askKeywords; init=>askKeywords=value??["ai"]; }
     string[] filesKeywords=["f"];
     public string[] FilesKeywords { get=>filesKeywords; init=>filesKeywords=value??["f"]; }
+    string[] noteKeywords=DefaultNoteKeywords();
+    public string[] NoteKeywords { get=>noteKeywords; init=>noteKeywords=value??DefaultNoteKeywords(); }
+    internal static string[] DefaultNoteKeywords()=>["bq","note","便签"]; // 不翻译：默认关键字，用户数据
     // 便携软件（设计加，2026-11-04，057，issue 19，见 docs/design.md「便携软件」）：文件夹（扫描本身和下一层）、单独添加的程序、
     // 用 Pane 打开过而记住的程序（最多 100 个）。三种都进「应用」组。路径不分大小写去重，顺序就是设置页列表的顺序
     PortableEntry[] portable=[];

@@ -63,6 +63,16 @@ public interface ILauncherSearch
 }
 
 /// <summary>
+/// 按应用 id 打开（148，设计加，2026-11-26）：超级面板常用面板用。id 同 <c>LauncherItem.Id</c>（app:…，也就是 <see cref="AppIconInfo.Id"/>）。
+/// 行为同启动器里 Enter 这个应用：记使用次数、在 <c>LauncherSettings.AdminApps</c> 里就提权（146），UAC 点「否」静默。
+/// 索引里找不到这个 id 时抛 <see cref="LauncherActionException"/>（消息给人看，如「找不到这个应用」）。
+/// </summary>
+public interface IAppLauncher
+{
+    Task LaunchAsync(string appId, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// 终端命令（037）：输入以 > 开头时，SearchAsync 先给「在终端里运行」，后面跟最多 6 条补全（最近运行过的命令、PATH 里的程序名），
 /// 补全项 Id 写成 "complete:&lt;完整命令&gt;"、Group 为 LauncherGroups.Completion；界面按 Tab 把它填进输入框，Enter 直接运行它（走 ExecuteAsync）。
 /// 「在终端里运行」那一项 Group 为 LauncherGroups.Terminal、副标题是命令本身；输入只有 > 时给一条提示项，Id 写成 "terminal:hint"、Group 为 LauncherGroups.Terminal、
@@ -181,6 +191,34 @@ public static class LauncherGroups
     public const string Timer = "timer";   // 定时关机（058）：「30 分钟后关机」这类说法的结果，排在最前，列表样式
     // 直达（098，issue 52）：输入本身是网址或路径时的「打开网址 / 打开文件夹 / 打开文件」，排在最前（定时之后），列表样式
     public const string Direct = "direct";
+    // 最佳结果（121，issue 69 / 86）：同样的输入以前选过的那一项，最多 1 条，排在最前（直达、定时之后），列表样式；它不再出现在原来的组里
+    public const string Best = "best";
+}
+
+/// <summary>应用快捷键（122）的状态：注册成功、被别的程序或 Pane 自己的热键占用、应用找不到了、没生效（启动器能力停用或热键暂停）。</summary>
+public enum AppHotkeyState { Active, Occupied, AppMissing, Off }
+
+/// <summary>
+/// 应用快捷键（122，issue 67 / 62，2026-11-25 设计定）：按 <c>LauncherSettings.AppHotkeys</c> 注册全局热键，按下就启动这个应用，已在运行就切到它的窗口。
+/// 设置 → 快捷键 →「应用快捷键」组显示 <see cref="State"/>；状态变化时发 <see cref="Changed"/>（可能在后台线程触发）。
+/// </summary>
+public interface IAppHotkeys
+{
+    AppHotkeyState State(string appId);
+    event EventHandler? Changed;
+}
+
+/// <summary>
+/// 搜索记忆（121，issue 69 / 86，2026-11-25 设计定）：记住「输入什么、选了哪个」，SearchAsync 据此给出 <see cref="LauncherGroups.Best"/>。
+/// 只存本机（不同步、不进数据导出）；<c>LauncherSettings.LearnSelections</c> 关掉时不记也不用。
+/// </summary>
+public interface ISearchMemory
+{
+    /// <summary>记了多少个不同的输入（设置里显示用）。</summary>
+    int Count { get; }
+    void Clear();
+    /// <summary>记一次文件 / 文件夹的选择（任务 125）。</summary>
+    void RecordFile(string query, string path);
 }
 
 /// <summary>

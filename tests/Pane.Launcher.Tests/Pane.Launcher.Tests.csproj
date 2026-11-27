@@ -10,6 +10,9 @@
     <Compile Include="../../src/Pane.App/Services/Launcher/*.cs" Link="Launcher/%(Filename)%(Extension)" />
     <Compile Include="../../src/Pane.App/Settings/*.cs" Link="Settings/%(Filename)%(Extension)" />
     <Compile Include="../../src/Pane.App/Contracts/Launcher.cs" Link="Contracts/Launcher.cs" />
+    <Compile Include="../../src/Pane.App/Contracts/OpenTargets.cs" Link="Contracts/OpenTargets.cs" />
+    <Compile Include="../../src/Pane.App/Hosting/RuntimeMode.cs" Link="RuntimeMode.cs" />
+    <Compile Include="../../src/Pane.App/Hosting/ShellHotkeyBindings.cs" Link="ShellHotkeyBindings.cs" />
     <Compile Include="../../src/Pane.App/Contracts/AppIcons.cs" Link="Contracts/AppIcons.cs" />
     <Compile Include="../../src/Pane.App/Contracts/Clipboard.cs" Link="Contracts/Clipboard.cs" />
     <Content Include="../../src/Pane.App/Services/Launcher/Data/*" Link="LauncherData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

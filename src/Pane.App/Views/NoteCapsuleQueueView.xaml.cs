@@ -16,7 +16,7 @@ internal sealed record CapsuleMember(Guid Id, string Title, bool Reminder, bool 
 
 /// <summary>一条贴边队列的渲染状态（notes-mvp §6）。Start/Scroll 与持久化模型一致用 double。</summary>
 internal sealed record CapsuleQueueState(string QueueKey, NoteEdge Edge, bool Collapsed,
-    double Start, double Scroll, IReadOnlyList<CapsuleMember> Members);
+    double Start, double Scroll, IReadOnlyList<CapsuleMember> Members, bool Topmost = true);
 
 /// <summary>拖动松手结果：协调层把本地 DIP 坐标换算到工作区后决定重排 / 换边 / 悬浮 / 整队迁移。</summary>
 internal sealed record CapsuleDragResult(Guid Id, bool Master, double LocalX, double LocalY, double ScreenX, double ScreenY);
@@ -46,6 +46,8 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
     public event Action<double>? ScrollDelta;
     public event Action<Guid, int?>? HoverChanged;
     public event Action? NewNoteRequested;
+    public event Action<bool>? MasterTopmostChanged;
+    public event Action? MasterHideRequested;
     internal event Action? OpenManagerRequested, ShowAllRequested;
 
     public NoteCapsuleQueueView()
@@ -123,28 +125,22 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
 
     internal nint BuildHitRegion(float scale, double width, double height)
     {
-        int Px(double value) => (int)Math.Round(value * scale);
+        int FloorPx(double value) => (int)Math.Floor(value * scale);
+        int CeilPx(double value) => (int)Math.Ceiling(value * scale);
         var region = Native.CreateRectRgn(0, 0, 0, 0);
         foreach (var pill in Surface.Children.OfType<Border>())
         {
             if (pill.Visibility == Visibility.Collapsed) continue;
             var x = Canvas.GetLeft(pill);
             var y = Canvas.GetTop(pill);
-            var left = Px(x);
-            var top = Px(y);
-            var right = Px(x + pill.Width);
-            var bottom = Px(y + pill.Height);
-            // The binary GDI region must enclose XAML's antialiased curve, but stay inside the strip bounds.
-            var shape = RoundedRegion(left - 1, top - 1, right + 1, bottom + 1, Px(EdgeRadius), pill.CornerRadius);
-            var visible = pill.Clip is RectangleGeometry clip
-                ? Native.CreateRectRgn(Px(x + clip.Rect.Left), Px(y + clip.Rect.Top), Px(x + clip.Rect.Right), Px(y + clip.Rect.Bottom))
-                : Native.CreateRectRgn(left, top, right, bottom);
-            Native.CombineRgn(shape, shape, visible, 1);
-            Native.DeleteObject(visible);
-            Native.CombineRgn(region, region, shape, 2);
-            Native.DeleteObject(shape);
+            // 仅按胶囊外接矩形合并区域，不做 GDI 圆角裁剪，避免 1-bit 区域切出锯齿，同时保持缝隙与空白穿透。
+            var rect = pill.Clip is RectangleGeometry clip
+                ? Native.CreateRectRgn(FloorPx(x + clip.Rect.Left), FloorPx(y + clip.Rect.Top), CeilPx(x + clip.Rect.Right), CeilPx(y + clip.Rect.Bottom))
+                : Native.CreateRectRgn(FloorPx(x), FloorPx(y), CeilPx(x + pill.Width), CeilPx(y + pill.Height));
+            Native.CombineRgn(region, region, rect, 2);
+            Native.DeleteObject(rect);
         }
-        var bounds = Native.CreateRectRgn(0, 0, Px(width), Px(height));
+        var bounds = Native.CreateRectRgn(0, 0, CeilPx(width), CeilPx(height));
         Native.CombineRgn(region, region, bounds, 1);
         Native.DeleteObject(bounds);
         return region;
@@ -153,17 +149,6 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
     const double EdgeRadius = NoteCapsuleGeometry.CapsuleHeight / 2;
     internal static CornerRadius EdgeCorners(NoteEdge edge) => new(edge == NoteEdge.Right ? EdgeRadius : 0,
         edge == NoteEdge.Left ? EdgeRadius : 0, edge != NoteEdge.Right ? EdgeRadius : 0, edge != NoteEdge.Left ? EdgeRadius : 0);
-
-    internal static nint RoundedRegion(int left, int top, int right, int bottom, int radius, CornerRadius corners)
-    {
-        var shape = Native.CreateRoundRectRgn(left, top, right, bottom, radius * 2, radius * 2);
-        var flat = corners.BottomLeft == 0 ? Native.CreateRectRgn(left, top, left + radius, bottom)
-            : corners.BottomRight == 0 ? Native.CreateRectRgn(right - radius, top, right, bottom)
-            : Native.CreateRectRgn(left, top, right, top + radius);
-        Native.CombineRgn(shape, shape, flat, 2);
-        Native.DeleteObject(flat);
-        return shape;
-    }
 
     Border BuildMaster(CapsuleQueueState queue)
     {
@@ -184,7 +169,7 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
         content.Children.Add(new PaneIcon { Glyph = "note", Width = 14, Height = 14,
             VerticalAlignment = VerticalAlignment.Center, Foreground = foreground });
         var chevron = new PaneIcon { Glyph = "chev-r", Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = foreground, RenderTransformOrigin = new Point(.5, .5),
+            Foreground = foreground, Opacity = queue.Members.Count > 0 ? 1 : 0.45, RenderTransformOrigin = new Point(.5, .5),
             RenderTransform = MasterChevronRotation(queue.Edge, queue.Collapsed) };
         Grid.SetColumn(chevron, 2);
         content.Children.Add(chevron);
@@ -216,6 +201,12 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
                 item.Click += (_, _) => selectedAction = action;
                 menu.Items.Add(item);
             }
+            var topmostItem = new ToggleMenuFlyoutItem { Text = Strings.Notes_Topmost, IsChecked = state?.Topmost ?? queue.Topmost };
+            topmostItem.Click += (_, _) => { var value = topmostItem.IsChecked; selectedAction = () => MasterTopmostChanged?.Invoke(value); };
+            menu.Items.Add(topmostItem);
+            var hideBarItem = new MenuFlyoutItem { Text = Strings.Notes_CapsuleBarHide };
+            hideBarItem.Click += (_, _) => selectedAction = MasterHideRequested;
+            menu.Items.Add(hideBarItem);
             menu.ShowAt(pill, args.GetPosition(pill));
         };
         return pill;
@@ -300,14 +291,19 @@ public sealed partial class NoteCapsuleQueueView : UserControl, IPanelView
     void ShowMemberMenu(Border strip, Guid id, RightTappedRoutedEventArgs args)
     {
         var menu = new MenuFlyout();
+        Action? selectedAction = null;
+        menu.Closed += (_, _) =>
+        {
+            if (selectedAction is { } action) DispatcherQueue.TryEnqueue(action.Invoke);
+        };
         var expand = new MenuFlyoutItem { Text = Strings.Notes_OpenEditor };
-        expand.Click += (_, _) => EditRequested?.Invoke(id);
+        expand.Click += (_, _) => selectedAction = () => EditRequested?.Invoke(id);
         menu.Items.Add(expand);
         var hide = new MenuFlyoutItem { Text = Strings.Notes_CapsuleHide };
-        hide.Click += (_, _) => HideRequested?.Invoke(id);
+        hide.Click += (_, _) => selectedAction = () => HideRequested?.Invoke(id);
         menu.Items.Add(hide);
         var delete = new MenuFlyoutItem { Text = Strings.Notes_DeleteCard };
-        delete.Click += (_, _) => DeleteRequested?.Invoke(id);
+        delete.Click += (_, _) => selectedAction = () => DeleteRequested?.Invoke(id);
         menu.Items.Add(delete);
         menu.ShowAt(strip, args.GetPosition(strip));
     }

@@ -21,7 +21,8 @@ namespace Pane.Views;
 public sealed partial class SettingsView : UserControl, IPanelView
 {
     // Mod：这个分区属于哪块能力（055），能力停用时分区从导航里收起；null = 不属于任何能力，总在
-    sealed record Section(string Id, string Name, string Glyph, string Desc, Action Render, string? Mod = null);
+    // Group：导航分组（2026-11-23）。top / end 不写组名只留间距，input / mouse 有组名
+    sealed record Section(string Id, string Name, string Glyph, string Desc, Action Render, string? Mod = null, string Group = "top");
 
     readonly App app = (App)Application.Current;
     readonly List<Section> sections;
@@ -36,20 +37,22 @@ public sealed partial class SettingsView : UserControl, IPanelView
     public SettingsView()
     {
         InitializeComponent();
+        Scroller.ViewChanged += (_, _) => OnBodyScrolled();
         sections =
         [
             new("general", Strings.Settings_General, "gear", Strings.Settings_General_Description, RenderGeneral),
+            new("appearance", Strings.Settings_Appearance, "palette", Strings.Settings_Appearance_Description, RenderAppearance),
+            new("hotkeys", Strings.Settings_Hotkeys, "keyboard", Strings.Settings_Hotkeys_Description, RenderHotkeys),
             new("modules", Strings.Settings_Modules, "blocks", Strings.Settings_Modules_Description, RenderModules),
-            new("launcher", Strings.Settings_Launcher, "search", Strings.Settings_Launcher_Description, RenderLauncher, ModuleIds.Launcher),
-            new("clipboard", Strings.Settings_Clipboard, "clipboard", Strings.Settings_Clipboard_Description, RenderClipboard, ModuleIds.Clipboard),
-            new("words", Strings.Module_Words_Name, "words", Strings.Settings_Words_Description, RenderWords, ModuleIds.Words),
-            new("gesture", Strings.Settings_Gestures, "gesture", Strings.Settings_Gestures_Description, RenderGesture, ModuleIds.Gestures),
-            new("superpanel", Strings.Settings_SuperPanel, "pointer", Strings.Settings_SuperPanel_Description, RenderSuper, ModuleIds.SuperPanel),
-            new("dialog", Strings.Settings_FolderJump, "folder", Strings.Settings_FolderJump_Description, RenderFolderJump, ModuleIds.FolderJump),
-            new("ai", "AI", "ai", Strings.Settings_Ai_Description, RenderAi, ModuleIds.Ai),
-            new("icons", Strings.Settings_Icons, "app", Strings.Settings_Icons_Description, RenderIcons),
-            new("data", Strings.Settings_Data, "database", Strings.Settings_Data_Description, RenderData),
-            new("about", Strings.Settings_About, "info", Strings.Settings_About_Description, RenderAbout),
+            new("launcher", Strings.Settings_Launcher, "search", Strings.Settings_Launcher_Description, RenderLauncher, ModuleIds.Launcher, "input"),
+            new("clipboard", Strings.Settings_Clipboard, "clipboard", Strings.Settings_Clipboard_Description, RenderClipboard, ModuleIds.Clipboard, "input"),
+            new("words", Strings.Module_Words_Name, "words", Strings.Settings_Words_Description, RenderWords, ModuleIds.Words, "input"),
+            new("ai", "AI", "ai", Strings.Settings_Ai_Description, RenderAi, ModuleIds.Ai, "input"),
+            new("gesture", Strings.Settings_Gestures, "gesture", Strings.Settings_Gestures_Description, RenderGesture, ModuleIds.Gestures, "mouse"),
+            new("superpanel", Strings.Settings_SuperPanel, "pointer", Strings.Settings_SuperPanel_Description, RenderSuper, ModuleIds.SuperPanel, "mouse"),
+            new("dialog", Strings.Settings_FolderJump, "folder", Strings.Settings_FolderJump_Description, RenderFolderJump, ModuleIds.FolderJump, "mouse"),
+            new("data", Strings.Settings_Data, "database", Strings.Settings_Data_Description, RenderData, null, "end"),
+            new("about", Strings.Settings_About, "info", Strings.Settings_About_Description, RenderAbout, null, "end"),
         ];
         current = sections[0];
         // 设计预览（只在演示模式）：PANE_DESIGN_TOOLTIP=1 打开后直接显示关闭按钮的提示气泡，截图核对 Controls.xaml 的 ToolTip 样式
@@ -143,6 +146,7 @@ public sealed partial class SettingsView : UserControl, IPanelView
         if (PortableApps is { } pa) pa.Changed += OnFileSearchChanged;   // 扫描完成：同样只重建启动器分区
         Data.Changed += OnDataChanged;   // 数据分区（082）
         if (AppAliases is { } aa) aa.Changed += OnFileSearchChanged;   // 别名改了（启动器里设的）：重建启动器分区
+        if (app.AppHotkeys is { } ah) ah.Changed += OnAppHotkeysChanged;   // 应用快捷键（122）注册结果变了：重建快捷键页
         app.Modules.Changed += OnModulesChanged;
         Unloaded += OnUnloaded;
         Show(current);
@@ -164,6 +168,7 @@ public sealed partial class SettingsView : UserControl, IPanelView
         if (PortableApps is { } pa) pa.Changed -= OnFileSearchChanged;
         Data.Changed -= OnDataChanged;
         if (AppAliases is { } aa) aa.Changed -= OnFileSearchChanged;
+        if (app.AppHotkeys is { } ah) ah.Changed -= OnAppHotkeysChanged;
         app.Modules.Changed -= OnModulesChanged;
         signIn?.Cancel();
         app.SetHotkeysSuspended(false);
@@ -200,7 +205,19 @@ public sealed partial class SettingsView : UserControl, IPanelView
         navItems.Clear();
         if (!Visible(current)) current = sections.First(s => s.Id == "modules");
         navPlaced = false;
-        foreach (var s in sections.Where(Visible)) Nav.Children.Add(NavItem(s));
+        string? last = null;
+        foreach (var s in sections.Where(Visible))
+        {
+            if (last != null && s.Group != last)
+            {
+                // 组名同启动器的组名（xs、次要文字色）；top / end 不写组名，只留 12 的间距
+                var label = s.Group switch { "input" => Strings.Settings_NavGroup_Input, "mouse" => Strings.Settings_NavGroup_Mouse, _ => null };
+                Nav.Children.Add(label is null ? new Border { Height = 6 }
+                    : new TextBlock { Text = label, Margin = new Thickness(10, 6, 10, 2), FontFamily = DescProto.FontFamily, FontSize = DescProto.FontSize, Foreground = DescProto.Foreground, CharacterSpacing = 20 });
+            }
+            last = s.Group;
+            Nav.Children.Add(NavItem(s));
+        }
     }
 
     Grid NavItem(Section s)
@@ -209,7 +226,7 @@ public sealed partial class SettingsView : UserControl, IPanelView
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new PaneIcon { Glyph = s.Glyph, Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(text);
-        var item = new Grid { Height = 36, Padding = new Thickness(10, 0, 10, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Tag = s };
+        var item = new Grid { Height = 32, Padding = new Thickness(10, 0, 10, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Tag = s };
         item.Children.Add(row);
         item.Tapped += (_, _) => Show(s);
         item.SizeChanged += (_, _) => { if (!navPlaced && ReferenceEquals(item.Tag, current)) { navPlaced = true; navHighlight.MoveTo(item, false); } };
@@ -259,11 +276,73 @@ public sealed partial class SettingsView : UserControl, IPanelView
         SectionDesc.Text = current.Desc;
         Body.Children.Clear();
         current.Render();
-        if (resetScroll) Scroller.ChangeView(null, 0, null, true);
+        if (resetScroll) { SetHeadCollapsed(false, animate: false); Scroller.ChangeView(null, 0, null, true); }
         else DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, offset, null, true));
     }
 
     void OnClose(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    // 页头收起（2026-11-26）
+    bool headCollapsed;
+    Microsoft.UI.Xaml.Media.Animation.Storyboard? headMotion;
+
+    void OnBodyScrolled()
+    {
+        if (!headCollapsed && Scroller.VerticalOffset > 4 && Scroller.ScrollableHeight > 48) SetHeadCollapsed(true, animate: true);
+        else if (headCollapsed && Scroller.VerticalOffset <= 1) SetHeadCollapsed(false, animate: true);
+    }
+
+    void SetHeadCollapsed(bool collapsed, bool animate)
+    {
+        if (headCollapsed == collapsed && headMotion == null) return;
+        headCollapsed = collapsed;
+        headMotion?.Stop();
+        headMotion = null;
+        double title = (double)Application.Current.Resources[collapsed ? "PaneTextLg" : "PaneTextTitle"];
+        if (!animate)
+        {
+            SectionTitle.FontSize = title;
+            SectionDesc.MaxHeight = collapsed ? 0 : double.PositiveInfinity;
+            SectionDesc.Opacity = collapsed ? 0 : 1;
+            HeadLine.Opacity = collapsed ? 1 : 0;
+            return;
+        }
+        if (!collapsed && double.IsInfinity(SectionDesc.MaxHeight)) SectionDesc.MaxHeight = 0;
+        double from = double.IsInfinity(SectionDesc.MaxHeight) ? SectionDesc.ActualHeight : SectionDesc.MaxHeight;
+        var ms = TimeSpan.FromMilliseconds(200 * ((App)Application.Current).Glass.Current.MotionSpeed + 1);
+        var ease = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut };
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        void Add(DependencyObject target, string property, double? start, double to, bool dependent)
+        {
+            var a = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = to, Duration = ms, EasingFunction = ease, EnableDependentAnimation = dependent };
+            if (start is { } s0) a.From = s0;
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(a, target);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(a, property);
+            board.Children.Add(a);
+        }
+        Add(SectionTitle, "FontSize", null, title, true);
+        Add(SectionDesc, "MaxHeight", from, collapsed ? 0 : DescHeight(), true);
+        Add(SectionDesc, "Opacity", null, collapsed ? 0 : 1, false);
+        Add(HeadLine, "Opacity", null, collapsed ? 1 : 0, false);
+        board.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(headMotion, board)) return;
+            headMotion = null;
+            SectionTitle.FontSize = title;
+            SectionDesc.Opacity = collapsed ? 0 : 1;
+            HeadLine.Opacity = collapsed ? 1 : 0;
+            SectionDesc.MaxHeight = collapsed ? 0 : double.PositiveInfinity;
+        };
+        headMotion = board;
+        board.Begin();
+    }
+
+    double DescHeight()
+    {
+        var probe = new TextBlock { Text = SectionDesc.Text, TextWrapping = TextWrapping.Wrap, FontFamily = SectionDesc.FontFamily, FontSize = SectionDesc.FontSize };
+        probe.Measure(new Size(Math.Max(1, SectionDesc.ActualWidth > 0 ? SectionDesc.ActualWidth : Head.ActualWidth - Head.Padding.Left - Head.Padding.Right - 40), double.PositiveInfinity));
+        return probe.DesiredSize.Height > 0 ? probe.DesiredSize.Height : 20;
+    }
 
     // ================= IPanelView =================
 

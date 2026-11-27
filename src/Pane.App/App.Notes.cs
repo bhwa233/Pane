@@ -124,8 +124,9 @@ public sealed partial class App
         noteSessions = new NoteSessions(GetNotes(), action => queue.TryEnqueue(action.Invoke), NewNoteTimer);
         noteSessions.Changed += (session, _) =>
         {
+            var title = NoteDisplayTitle(session.Title, session.Body);
             foreach (var panel in capsuleQueues.Values)
-                ((NoteCapsuleQueueView)panel.View).UpdateMemberTitle(session.Id, session.Title.Trim());
+                ((NoteCapsuleQueueView)panel.View).UpdateMemberTitle(session.Id, title);
         };
         return noteSessions;
     }
@@ -161,6 +162,38 @@ public sealed partial class App
             foreach (var handler in handlers.Values) timer.Tick -= handler;
             handlers.Clear();
         }
+    }
+
+    internal static string NoteDisplayTitle(string? title, string? body)
+    {
+        var t = (title ?? "").Trim();
+        if (t.Length > 0) return t;
+        if (!string.IsNullOrWhiteSpace(body))
+            foreach (var line in body.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (line.Length > 0) return line;
+        return "";
+    }
+
+    internal bool QuickSaveNote(string body) => SaveToolResultAsNote("", body);
+
+    internal bool QuickCreateDesktopNote(string body)
+    {
+        if (closing || !Modules.IsActive(ModuleIds.Notes)) return false;
+        NoteDocument created;
+        try { created = GetNotes().Create("", body); }
+        catch (Exception error) when (NoteStore.IsStorageError(error)) { return false; }
+        Store.Update(settings =>
+        {
+            var layout = new Dictionary<Guid, LauncherPosition?>(settings.DesktopNotes ?? []) { [created.Id] = null };
+            var surfaces = new Dictionary<Guid, int>(settings.DesktopNoteSurfaces ?? []) { [created.Id] = 0 };
+            return settings with { DesktopNotes = layout, DesktopNoteSurfaces = surfaces };
+        });
+        SetCapsuleState(created.Id, new(false, false, null));
+        notesView?.RefreshSavedNotes();
+        RefreshDesktopNotes();
+        RefreshCapsules();
+        FocusDesktopNote(created.Id, focusBody: false, temporaryTopmost: true);
+        return true;
     }
 
     bool SaveToolResultAsNote(string title, string body)

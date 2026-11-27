@@ -84,6 +84,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         items = normal;
         Actions.ItemsSource = items;
         highlight = new SlidingHighlight(ActionHighlightLayer);
+        sceneHighlight = new SlidingHighlight(SceneHighlightLayer);
         Actions.PointerMoved += OnActionsPointerMoved;
         Actions.Tapped += OnActionsTapped;
         KeyDown += OnKeyDown;
@@ -131,11 +132,16 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         // 设计预览：PANE_DESIGN_SELECTION 指定选中文字（"-" 表示没读到）；宿主没给选区时用演示文字
         var preview = Environment.GetEnvironmentVariable("PANE_DESIGN_SELECTION");
         var sel = selection ?? (preview == "-" ? new SelectionResult(null, 0, SelectionFailure.Empty)
+                              : preview == "dialog" ? new SelectionResult(null, 0, SelectionFailure.None) { Dialog = DemoDialog }
                               : preview == "files" ? new SelectionResult(null, 0, SelectionFailure.None) { Files = [.. DesignFiles.Select(name => System.IO.Path.Combine(DesignFolder, name))] }
                                               : new SelectionResult(string.IsNullOrEmpty(preview) ? DemoSelection : preview, 0, SelectionFailure.None));
         selection = null; // 每次呼出由宿主重新给
         current = sel;
         files = sel.Files is { Count: > 0 } f ? f : null;
+        // 按场景变（148）：选中文件 → 对话框 → 选中文字 → 常用面板
+        if (files is null && sel.Dialog is { } dialogInfo) { ShowDialogScene(dialogInfo); return; }
+        if (files is null && string.IsNullOrWhiteSpace(sel.Text)) { ShowHomeScene(sel.Failure); return; }
+        SetScene(Scene.Selection);
         QuoteBox.Visibility = files is null ? Visibility.Visible : Visibility.Collapsed;
         FileBox.Visibility = files is null ? Visibility.Collapsed : Visibility.Visible;
         if (files is not null)
@@ -165,6 +171,28 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         selected = 0;
         UpdateLayout();
         if (has) Select(0); // 没读到选区时动作全是灰的，不显示选中
+        selectionTarget = null;
+        if (has) _ = DetectSelection(sel.Text!, ++showVersion);
+    }
+
+    // 网址和路径（issue 71，任务 141）：选中的整段是网址或存在的路径时，「搜索」换成「打开」，不再交给搜索引擎
+    OpenTarget? selectionTarget;
+    int showVersion;
+    async Task DetectSelection(string text, int version)
+    {
+        OpenTarget? target;
+        try { target = await ((App)Application.Current).OpenTargets.DetectAsync(text, CancellationToken.None); }
+        catch (Exception) { return; }
+        if (target is null || version != showVersion || files is not null) return;
+        int i = items.FindIndex(a => a.Id == "search");
+        if (i < 0) return;
+        selectionTarget = target;
+        var glyph = target.Kind switch { OpenTargetKind.Url => "external", OpenTargetKind.Folder => "folder-open", _ => "doc" };
+        var list = items.ToList();
+        list[i] = new SuperAction("open", Strings.Common_Open, glyph, false) { Enabled = items[i].Enabled };
+        SetItems(list);
+        UpdateLayout();
+        if (list[i].Enabled) Select(selected);
     }
 
     SelectionResult current = new(null, 0, SelectionFailure.Empty);
@@ -208,7 +236,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
 
     // 永久销毁时由宿主调用（GlassPanel.Dispose，055 起能力停用、二级窗口关闭都会销毁视图）。
     // 不能只靠 Unloaded：内容岛直接释放时它不一定来。退订常驻对象的事件、停计时器、取消任务、释放附着的合成视觉
-    public void Dispose() { OnHidden(); Card.Release(); highlight.Dispose(); Actions.ItemsSource = null; }
+    public void Dispose() { OnHidden(); Card.Release(); highlight.Dispose(); sceneHighlight.Dispose(); Actions.ItemsSource = null; }
 
     // ---------------- 自动翻译 ----------------
 
@@ -326,6 +354,13 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
             case "translate-window": OpenTranslate?.Invoke(text); return;
             case "ask": OpenChat?.Invoke(text); return;
         }
+        if (a.Id == "open" && selectionTarget is { } target)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            try { await ((App)Application.Current).OpenTargets.OpenAsync(target, false, CancellationToken.None); }
+            catch (Exception e) { ((App)Application.Current).ReportFailure(Strings.Common_Open, e); }
+            return;
+        }
         if (!a.IsAi)
         {
             CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -362,7 +397,9 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         {
             PanelKey.Left => HandleKey(VirtualKey.Left, false),
             PanelKey.Right => HandleKey(VirtualKey.Right, false),
-            PanelKey.Digit when press.Number is >= 1 and <= 6 => HandleKey(VirtualKey.Number1 + (press.Number - 1), false),
+            PanelKey.Up => HandleKey(VirtualKey.Up, false),       // 文件夹列表 / 常用面板（148，SuperGrid）
+            PanelKey.Down => HandleKey(VirtualKey.Down, false),
+            PanelKey.Digit when press.Number is >= 1 and <= 9 => HandleKey(VirtualKey.Number1 + (press.Number - 1), false),
             PanelKey.Enter => HandleKey(VirtualKey.Enter, false),
             PanelKey.Copy => HandleKey(VirtualKey.C, true),
             PanelKey.Retry => HandleKey(VirtualKey.R, true),
@@ -374,6 +411,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
 
     bool HandleKey(VirtualKey key, bool ctrl)
     {
+        if (scene != Scene.Selection) return SceneKey(key, ctrl);
         var hasResult = ResultArea.Visibility == Visibility.Visible && Card.Result.Length > 0;
         switch (key)
         {
