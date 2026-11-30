@@ -81,6 +81,7 @@ public sealed partial class App : Application
             await StartWinV();
             if(!demo)SettingsView.DataStorage=new Pane.Services.Clipboard.DataStorage(Store,()=>clipboardService,()=>{launcherSearch?.RebuildStorageCache();(FileIcons as Pane.Services.Icons.FileIcons)?.RebuildStorageCache();},text=>queue.TryEnqueue(()=>{if(!closing)shell?.NotifyOnce(text);}),ClearWebStorageCache,()=>launcherSearch?.WebSearchHistory.Completion??Task.CompletedTask);
             await StartModules();
+            StartCloudSync();
             if(Store.TranslateEngineRecovered)shell?.NotifyOnce(Strings.Translate_EngineRecovered);
             StartCardDesktopTrigger();
             hotkeysReadyMs=(DateTime.UtcNow-System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
@@ -208,6 +209,7 @@ public sealed partial class App : Application
         void Clean(Action action){try{action();}catch(Exception error){Environment.ExitCode=1;ReportCrash(error);}}
         Clean(()=>(Updates as IDisposable)?.Dispose());
         Clean(()=>timer?.Stop());cancellation.Cancel();
+        if(syncSecrets!=null)Clean(StopCloudSync);
         Clean(()=>cardPerformanceProbe?.Dispose());
         Clean(CloseCardDesktop);
         Clean(()=>trafficWindow?.Close());

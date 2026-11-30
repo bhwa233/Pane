@@ -102,36 +102,40 @@ internal sealed class NoteStore(string directory, object? storageSync = null)
         var normalized = NormalizeNewlines(note.Body ?? "");
         if ((note.Title ?? "").Length > TitleLimit || normalized.Length > BodyLimit || (note.Title ?? "").Contains('\0') || normalized.Contains('\0'))
             throw new InvalidDataException();
+        NoteDocument next;
         lock (storageGate)
         {
             var previous = documents!.GetValueOrDefault(note.Id);
             if (previous is not { Recycled: false } current) throw new KeyNotFoundException();
-            var next = note with { Title = note.Title ?? "", Body = normalized, Category = note.Category?.Trim() ?? "" };
+            next = note with { Title = note.Title ?? "", Body = normalized, Category = note.Category?.Trim() ?? "" };
             if (SameContent(next, current)) return current;
             next = next with { Updated = NextStamp(current.Updated) };
             if (history) WriteHistory(current);
             Write(next, PathFor(next.Id), overwrite: true);
             documents![next.Id] = next;
             if (history) TrimVersions(next.Id);
-            return next;
         }
+        Changed?.Invoke(this, EventArgs.Empty);
+        return next;
     }
 
     /// <summary>恢复历史版本：被替换的当前内容先记为历史，恢复后的便签保留当前分类，
     /// 不被旧正文的分类带回（notes-mvp §4）。</summary>
     public NoteDocument Restore(Guid id, NoteDocument version)
     {
+        NoteDocument restored;
         lock (storageGate)
         {
             var current = documents!.GetValueOrDefault(id);
             if (current is not { Recycled: false } saved) throw new KeyNotFoundException();
-            var restored = saved with { Title = version.Title, Body = version.Body, Updated = NextStamp(saved.Updated) };
+            restored = saved with { Title = version.Title, Body = version.Body, Updated = NextStamp(saved.Updated) };
             WriteHistory(saved);
             Write(restored, PathFor(id), overwrite: true);
             documents![id] = restored;
             TrimVersions(id);
-            return restored;
         }
+        Changed?.Invoke(this, EventArgs.Empty);
+        return restored;
     }
 
     static bool SameContent(NoteDocument first, NoteDocument second) =>
@@ -337,21 +341,50 @@ internal sealed class NoteStore(string directory, object? storageSync = null)
         documents![note.Id] = note;
     }
 
+    internal bool ApplySync(Guid id, NoteDocument? note)
+    {
+        lock (storageGate)
+        {
+            var previous = documents!.GetValueOrDefault(id);
+            if (note == null)
+            {
+                if (previous == null) return false;
+                DeleteFiles(id);
+                documents!.Remove(id);
+            }
+            else
+            {
+                if (previous != null && previous.Recycled == note.Recycled && SameContent(previous, note) &&
+                    (previous.Tags == null ? note.Tags == null : note.Tags != null && previous.Tags.SequenceEqual(note.Tags)))
+                    return false;
+                bool contentChanged = previous == null || previous.Title != note.Title || previous.Body != note.Body;
+                WriteCurrentState(note with { Updated = contentChanged ? NextStamp(previous?.Updated ?? default) : previous!.Updated });
+            }
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     public bool DeleteRecycled(Guid id)
     {
         lock (storageGate)
         {
             var loaded = documents!;
             if (loaded.GetValueOrDefault(id) is not { Recycled: true }) return false;
-            var file = PathFor(id);
-            File.Delete(file + ".tmp");
-            foreach (var version in HistoryFiles(id, ".json.tmp")) File.Delete(version);
-            foreach (var version in HistoryFiles(id)) File.Delete(version);
-            File.Delete(file);
+            DeleteFiles(id);
             loaded.Remove(id);
         }
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    void DeleteFiles(Guid id)
+    {
+        var file = PathFor(id);
+        File.Delete(file + ".tmp");
+        foreach (var version in HistoryFiles(id, ".json.tmp")) File.Delete(version);
+        foreach (var version in HistoryFiles(id)) File.Delete(version);
+        File.Delete(file);
     }
 
     internal string PathFor(Guid id) => Path.Combine(directory, $"{id:N}.json");

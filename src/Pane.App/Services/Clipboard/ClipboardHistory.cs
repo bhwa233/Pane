@@ -117,6 +117,7 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
         Changed?.Invoke(this,EventArgs.Empty);
     }
     public IReadOnlyList<ClipEntry> Snapshot(bool includeArchived=false){lock(sync)return entries.Select(e=>e.Entry).Where(e=>includeArchived||!e.Archived).OrderByDescending(e=>e.Pinned).ThenByDescending(e=>e.CopiedAt).ToArray();}
+    internal event Action<ClipEntry, bool, bool>? SyncCandidate;
     internal void Capture(ClipboardContent content)
     {
         var s=settings.Current.Clipboard;if(!s.Enabled||!ClipboardClassifier.Allowed(content,s))return;
@@ -129,9 +130,11 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
             if(stopping||!settings.Current.Clipboard.Enabled)return;
             var now=DateTimeOffset.UtcNow;var latest=entries.Where(clip=>!clip.Entry.Archived).MaxBy(clip=>clip.Entry.CopiedAt);
             var matching=s.Dedupe?(latest?.Fingerprint==fingerprint?latest:entries.Find(clip=>clip.Entry.Archived&&clip.Fingerprint==fingerprint)):null;
-            if(matching!=null){entries[entries.IndexOf(matching)]=matching with{Entry=matching.Entry with{CopiedAt=now,Archived=false}};Trim();}
+            string capturedId;
+            if(matching!=null){capturedId=matching.Entry.Id;entries[entries.IndexOf(matching)]=matching with{Entry=matching.Entry with{CopiedAt=now,Archived=false}};Trim();}
             else {
                 string id=Guid.NewGuid().ToString("N");string? full=null,thumb=null;int? width=null,height=null;
+                capturedId=id;
                 if(kind==ClipKind.Image){Directory.CreateDirectory(imageDirectory);full=Path.Combine(imageDirectory,id+".png");thumb=Path.Combine(imageDirectory,id+".thumb.png");var size=images.Save(content.Png!,full,thumb);width=size.Width;height=size.Height;}
                 entries.Add(new(new(id,kind,kind==ClipKind.Image?null:content.Text,kind==ClipKind.Files?content.Files?.ToArray():null,
                     thumb==null?null:new(thumb),width,height,content.Source,content.Icon==null?null:new("app",content.Icon),now,false,full,RichText:richText),fingerprint));
@@ -144,6 +147,8 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
                 }
             }
             Schedule();
+            if(entries.Find(clip=>clip.Entry.Id==capturedId) is {} saved)
+                SyncCandidate?.Invoke(saved.Entry,true,!content.Exclude&&content.History!=0&&content.Cloud!=0);
         }
         Changed?.Invoke(this,EventArgs.Empty);
     }
@@ -158,7 +163,7 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
         if(!ClipboardCollections.Valid(collections))return false;
         return Change(id,e=>e with{Annotation=annotation,Collections=collections is {Count:>0}?Array.AsReadOnly(collections.ToArray()):null});
     }
-    bool Change(string id,Func<ClipEntry,ClipEntry> update,bool trim=true)
+    bool Change(string id,Func<ClipEntry,ClipEntry> update,bool trim=true,bool syncMove=false)
     {
         lock(sync){
             int index=entries.FindIndex(clip=>clip.Entry.Id==id);if(stopping||index<0)return false;
@@ -168,6 +173,7 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
             else entries[index]=clip with{Entry=updated};
             if(trim)Trim();
             Schedule();
+            if(syncMove)SyncCandidate?.Invoke(updated,false,true);
         }
         Changed?.Invoke(this,EventArgs.Empty);return true;
     }
@@ -211,7 +217,7 @@ internal sealed partial class ClipboardHistory:IClipboardHistory,IDisposable
     {
         await Ready.ConfigureAwait(false);ClipEntry entry;lock(sync)entry=entries.First(e=>e.Entry.Id==id).Entry;
         await writer.PasteAsync(entry,plainText,targetWindow,cancellationToken).ConfigureAwait(false);
-        if(settings.Current.Clipboard.MoveToTopAfterPaste)Change(id,e=>e with{CopiedAt=DateTimeOffset.UtcNow});
+        if(settings.Current.Clipboard.MoveToTopAfterPaste)Change(id,e=>e with{CopiedAt=DateTimeOffset.UtcNow},syncMove:true);
     }
     void CreateFileThumbnail(string id,string[] files,string thumbnail)
     {

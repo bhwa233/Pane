@@ -159,6 +159,20 @@ internal sealed class NoteSessions : IDisposable
         Changed?.Invoke(session, null);
     }
 
+    internal void ApplySync(Guid id)
+    {
+        lock (gate)
+        {
+            if (!sessions.TryGetValue(id, out var session) || session.Revision != session.SavedRevision ||
+                store.Find(id) is not { } saved) return;
+            session.Title = saved.Title;
+            session.Body = session.SavedBody = saved.Body;
+            session.Category = saved.Category;
+            session.Tags = saved.Tags;
+            Changed?.Invoke(session, null);
+        }
+    }
+
     /// <summary>用户输入：在 UI 线程更新共享草稿并广播；source 视图不回发。
     /// 同一窗口的程序赋值由视图自身的 updating 保护，不经过这里。</summary>
     public void Edit(Session session, string title, string body, string? category, object? source, string[]? tags = null)

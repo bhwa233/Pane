@@ -2198,4 +2198,61 @@
   <data name="Launcher_PinAttachmentNote" xml:space="preserve">
     <value>把这段文字贴到桌面</value>
   </data>
+  <data name="CloudSync_Title" xml:space="preserve">
+    <value>云同步</value>
+  </data>
+  <data name="CloudSync_OpenSite" xml:space="preserve">
+    <value>打开 Pane 网页</value>
+  </data>
+  <data name="CloudSync_Worker" xml:space="preserve">
+    <value>同步 Worker 地址</value>
+  </data>
+  <data name="CloudSync_PairCode" xml:space="preserve">
+    <value>6 位数字配对码</value>
+  </data>
+  <data name="CloudSync_PairCodeFormat" xml:space="preserve">
+    <value>请输入 6 位数字配对码。</value>
+  </data>
+  <data name="CloudSync_PairCodeRejected" xml:space="preserve">
+    <value>配对码错误或已失效，请核对或在网页重新生成。</value>
+  </data>
+  <data name="CloudSync_Password" xml:space="preserve">
+    <value>own 管理员密码</value>
+  </data>
+  <data name="CloudSync_Pair" xml:space="preserve">
+    <value>配对</value>
+  </data>
+  <data name="CloudSync_Pairing" xml:space="preserve">
+    <value>正在配对…</value>
+  </data>
+  <data name="CloudSync_Clipboard" xml:space="preserve">
+    <value>上传新收录的剪贴板</value>
+  </data>
+  <data name="CloudSync_Images" xml:space="preserve">
+    <value>上传剪贴板图片</value>
+  </data>
+  <data name="CloudSync_Status" xml:space="preserve">
+    <value>同步状态</value>
+  </data>
+  <data name="CloudSync_Connected" xml:space="preserve">
+    <value>已配对</value>
+  </data>
+  <data name="CloudSync_Sync" xml:space="preserve">
+    <value>立即同步</value>
+  </data>
+  <data name="CloudSync_Disconnect" xml:space="preserve">
+    <value>解除本机配对</value>
+  </data>
+  <data name="CloudSync_Merge" xml:space="preserve">
+    <value>首次配对将合并便签，并以云端已有的可同步偏好为准。</value>
+  </data>
+  <data name="CloudSync_PasswordError" xml:space="preserve">
+    <value>无法解锁内容密钥，请检查 own 管理员密码。</value>
+  </data>
+  <data name="CloudSync_ImageTooLarge" xml:space="preserve">
+    <value>有剪贴板图片超出服务请求大小限制，已保留在本机。</value>
+  </data>
+  <data name="CloudSync_TextTooLarge" xml:space="preserve">
+    <value>有剪贴板文字超出云端记录大小限制，已保留在本机。</value>
+  </data>
 </root>

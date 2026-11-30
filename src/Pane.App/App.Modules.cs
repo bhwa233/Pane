@@ -230,6 +230,7 @@ public sealed partial class App
             {
                 a.clipboardSource = new(a.Store, Environment.GetEnvironmentVariable("PANE_OBSERVE") == "1" || Environment.GetEnvironmentVariable("PANE_VERIFY") == "1");
                 a.clipboardService = new(a.Store, a.clipboardSource, new Pane.Services.Clipboard.WindowsClipboardWriter(), new Pane.Services.Clipboard.WindowsClipboardImages());
+                a.clipboardService.SyncCandidate += a.CloudClipboardCandidate;
                 await a.clipboardService.Ready; history = a.clipboardService; a.clipboardBridge.Attach(history);
                 a.EnsurePanelKeys();   // 和超级面板共用（079）
             }

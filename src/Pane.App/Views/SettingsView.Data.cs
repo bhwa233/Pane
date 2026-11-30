@@ -75,6 +75,7 @@ public sealed partial class SettingsView
 
         // 导出、导入（083）
         RenderDataTransfer();
+        RenderCloudSync();
     }
 
     static string CategoryName(StorageCategory c) => c switch

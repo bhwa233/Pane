@@ -15,6 +15,8 @@
     <Compile Include="../../src/Pane.App/Contracts/DataStorage.cs" Link="Contracts/DataStorage.cs"/>
     <Compile Include="../../src/Pane.App/Contracts/Launcher.cs" Link="Contracts/Launcher.cs"/>
     <Compile Include="../../src/Pane.App/Contracts/Selection.cs" Link="Contracts/Selection.cs"/>
+    <Compile Include="../../src/Pane.App/Contracts/DialogSearch.cs" Link="Contracts/DialogSearch.cs"/>
+    <Compile Include="../../src/Pane.App/Contracts/Files.cs" Link="Contracts/Files.cs"/>
     <Compile Include="../../src/Pane.App/Settings/*.cs" Link="Settings/%(Filename)%(Extension)"/>
   <Compile Include="../../src/Pane.App/Hosting/ShellHotkeyBindings.cs" Link="ShellHotkeyBindings.cs"/></ItemGroup>
 <ItemGroup><Compile Include="../../src/Pane.App/Services/PasteTransfer.cs" Link="PasteTransfer.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Pane.App/Services/FileSelection.cs" Link="FileSelection.cs"/></ItemGroup><ItemGroup><Compile Include="../TestResults.cs" Link="TestResults.cs"/></ItemGroup><Import Project="../Localization.targets" /><ItemGroup><Compile Include="../../src/Pane.App/Services/Ai/SecretStore.cs" Link="SecretStore.cs"/><Compile Include="../../src/Pane.App/Contracts/Ai.cs" Link="Ai.cs"/></ItemGroup><ItemGroup><Compile Include="../../src/Pane.App/Contracts/Update.cs" Link="Update.cs"/><Compile Include="../../src/Pane.App/Contracts/ReleaseNotes.cs" Link="ReleaseNotes.cs"/></ItemGroup></Project>
