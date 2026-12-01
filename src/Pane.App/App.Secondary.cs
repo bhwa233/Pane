@@ -142,7 +142,7 @@ public sealed partial class App
                 Words??=new Pane.DesignData.TextSegmenterSample();
                 ShowWords(q??"收货地址：上海市浦东新区张江路 123 号 4 栋 501 室，电话 138 0013 8000，邮编 201203。\n收件人：王小明（工作日 9:00-18:00 在）","微信",Environment.GetEnvironmentVariable("PANE_DESIGN_WORDS")=="clipboard"); // 不翻译：演示数据
                 break;
-            case "chat":ShowChat(q,q==null?[new(AiChatRole.User,"玻璃上的文字怎么保持清晰"),new(AiChatRole.Assistant,"让玻璃上的文字保持清晰，主要靠三件事：背景要糊、底色要压、文字要够实。\n\n- 模糊半径不低于 30 像素，背后的细节糊掉，文字才不打架；\n- 深色主题加一层深色着色（约 40%），亮壁纸也压得住；\n- 正文用不透明的文字色，`主题色` 只用在小面积的强调上。")]:null);break; // 不翻译：演示数据
+            case "chat":ShowChat(q,q==null?(AiChatMessage[])[new(AiChatRole.User,"玻璃上的文字怎么保持清晰"),new(AiChatRole.Assistant,"让玻璃上的文字保持清晰，主要靠三件事：背景要糊、底色要压、文字要够实。\n\n- 模糊半径不低于 30 像素，背后的细节糊掉，文字才不打架；\n- 深色主题加一层深色着色（约 40%），亮壁纸也压得住；\n- 正文用不透明的文字色，`主题色` 只用在小面积的强调上。")]:null);break; // 不翻译：演示数据
         }
     }
 }

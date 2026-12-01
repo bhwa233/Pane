@@ -94,12 +94,12 @@
                         <c:PaneIcon x:Name="PinIcon" Glyph="pin" Width="16" Height="16"/>
                     </Button>
                     <Button x:Name="UndoButton" Style="{StaticResource PaneIconButton}" Width="32" Height="32" AllowFocusOnInteraction="False"
-                            x:DataType="TextBox" IsEnabled="{Binding CanUndo}" Click="UndoEditClicked"
+                            IsEnabled="{x:Bind undoEditor.CanUndo, Mode=OneWay}" Click="UndoEditClicked"
                             AutomationProperties.Name="{x:Bind loc:Strings.Notes_Undo}" ToolTipService.ToolTip="{x:Bind loc:Strings.Notes_Undo}">
                         <c:PaneIcon Glyph="undo" Width="16" Height="16"/>
                     </Button>
                     <Button x:Name="RedoButton" Style="{StaticResource PaneIconButton}" Width="32" Height="32" AllowFocusOnInteraction="False"
-                            x:DataType="TextBox" IsEnabled="{Binding CanRedo}" Click="RedoEditClicked"
+                            IsEnabled="{x:Bind undoEditor.CanRedo, Mode=OneWay}" Click="RedoEditClicked"
                             AutomationProperties.Name="{x:Bind loc:Strings.Notes_Redo}" ToolTipService.ToolTip="{x:Bind loc:Strings.Notes_Redo}">
                         <c:PaneIcon Glyph="undo" Width="16" Height="16" RenderTransformOrigin="0.5,0.5">
                             <c:PaneIcon.RenderTransform><ScaleTransform ScaleX="-1"/></c:PaneIcon.RenderTransform>

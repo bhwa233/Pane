@@ -157,7 +157,7 @@ public sealed partial class AiService : IAiService,IAiSetup,IDisposable
     public IAsyncEnumerable<string> RunAsync(AiRequest request,CancellationToken cancellationToken)
     {
         var settings=store.Current.Ai;
-        return Stream(settings,[new(AiChatRole.User,AiProtocol.Prompt(settings,request))],request.ActionId=="translate"?TranslationModel(settings):null,cancellationToken);
+        return Stream(settings,(AiChatMessage[])[new(AiChatRole.User,AiProtocol.Prompt(settings,request))],request.ActionId=="translate"?TranslationModel(settings):null,cancellationToken);
     }
     public IAsyncEnumerable<string> ChatAsync(IReadOnlyList<AiChatMessage> messages,string? modelId,CancellationToken cancellationToken)
         // TODO(design): Kimi K3 系列要求回传完整 assistant（含 reasoning_content）；当前契约只有 Text，需设计扩展消息与流式结果，不能声称多轮完全兼容。
@@ -224,7 +224,7 @@ public sealed partial class AiService : IAiService,IAiSetup,IDisposable
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,lifetime.Token,sessionToken,ModuleToken());timeout.CancelAfter(FirstTimeout);
         try{return await Models(settings,timeout.Token);}catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested&&!lifetime.IsCancellationRequested&&!sessionToken.IsCancellationRequested&&moduleEnabled){throw new AiNetworkException(Strings.Ai_NoResponse);}
     }
-    public async Task TestAsync(CancellationToken cancellationToken){await foreach(var _ in Stream(store.Current.Ai,[new(AiChatRole.User,"只回答一个字：好")],null,cancellationToken,store.Current.Ai.Provider==AiProvider.Api&&store.Current.Ai.CurrentEndpoint.Format==AiApiFormat.Anthropic)){} } // 不翻译：协议提示词
+    public async Task TestAsync(CancellationToken cancellationToken){await foreach(var _ in Stream(store.Current.Ai,(AiChatMessage[])[new(AiChatRole.User,"只回答一个字：好")],null,cancellationToken,store.Current.Ai.Provider==AiProvider.Api&&store.Current.Ai.CurrentEndpoint.Format==AiApiFormat.Anthropic)){} } // 不翻译：协议提示词
     public void Dispose(){store.Changed-=SettingsChanged;lifetime.Cancel();moduleLifetime.Cancel();lock(gate){pendingLogin?.Cancel();foreach(var client in clients.Values)client.Dispose();clients.Clear();}}
 }
 

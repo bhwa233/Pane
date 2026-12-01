@@ -83,7 +83,7 @@ public sealed partial class App
             readDialog: window => Store.Current.FolderJump.Enabled
                 ? Pane.Services.DialogSearchService.ReadDialog(window, Store.Current.FolderJump.FilterByType) : null);
         // 新能力只需新增一个类，在此登记；显示顺序由这个列表决定。
-        var host = new ModuleHost([new LauncherModule(this), new ClipboardModule(this), new GesturesModule(this),
+        var host = new ModuleHost((ICapabilityModule[])[new LauncherModule(this), new ClipboardModule(this), new GesturesModule(this),
             new SuperModule(this), new AiModule(this), new FolderJumpModule(this), new PowerTimerModule(this), new WordsModule(this), new TrafficModule(this), new NotesModule(this), new ScreenshotsModule(this)], Store,
             () => WinVService?.State is WinVState.On or WinVState.Pending, OnUi);
         Modules = host;

@@ -43,7 +43,7 @@ public sealed partial class ChatView : UserControl, ISecondaryView, IDisposable
         this.output = output;
         InitializeComponent();
         Controls.PaneCaret.Attach(Input);
-        KeyHints.Fill(Hints, [(["Enter"], Strings.Ai_Chat_Send), (["Shift", "+", "Enter"], Strings.Ai_Chat_NewLine), (["Esc"], Strings.Ai_Chat_StopOrClear)], HintLabelProto, KbdProto);
+        KeyHints.Fill(Hints, ((string[] keys, string label)[])[(["Enter"], Strings.Ai_Chat_Send), (["Shift", "+", "Enter"], Strings.Ai_Chat_NewLine), (["Esc"], Strings.Ai_Chat_StopOrClear)], HintLabelProto, KbdProto);
         Hints.Children.Add(new TextBlock { Text = Strings.Ai_Chat_SessionOnly, VerticalAlignment = VerticalAlignment.Center, FontFamily = HintLabelProto.FontFamily, FontSize = HintLabelProto.FontSize, Foreground = HintLabelProto.Foreground });
         PreviewKeyDown += OnKeyDown;
         PointerPressed += (_, e) => { if (ModelMenu.Visibility == Visibility.Visible && !IsInside(e.OriginalSource, ModelMenu) && !IsInside(e.OriginalSource, ModelButton)) ModelMenu.Visibility = Visibility.Collapsed; };

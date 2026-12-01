@@ -28,11 +28,11 @@ public sealed partial class TimerView : UserControl, ISecondaryView, IDisposable
     {
         InitializeComponent();
         this.timer = timer;
-        actionSeg = new PaneSegmented([("shutdown", Strings.PowerTimer_Shutdown), ("restart", Strings.PowerTimer_Restart), ("sleep", Strings.PowerTimer_Sleep)], "shutdown",
+        actionSeg = new PaneSegmented(((string Value, string Label)[])[("shutdown", Strings.PowerTimer_Shutdown), ("restart", Strings.PowerTimer_Restart), ("sleep", Strings.PowerTimer_Sleep)], "shutdown",
             SmallStrongProto, SmallProto, FillProto.Background, FillProto.BorderBrush);
         actionSeg.Changed += (_, v) => { action = v switch { "restart" => PowerAction.Restart, "sleep" => PowerAction.Sleep, _ => PowerAction.Shutdown }; Refresh(); };
         ActionHost.Child = actionSeg;
-        modeSeg = new PaneSegmented([("after", Strings.Timer_After), ("at", Strings.Timer_At)], "after", SmallStrongProto, SmallProto, FillProto.Background, FillProto.BorderBrush);
+        modeSeg = new PaneSegmented(((string Value, string Label)[])[("after", Strings.Timer_After), ("at", Strings.Timer_At)], "after", SmallStrongProto, SmallProto, FillProto.Background, FillProto.BorderBrush);
         modeSeg.Changed += (_, v) => { atMode = v == "at"; Refresh(); };
         ModeHost.Child = modeSeg;
         MinutesBox.Text = "30";

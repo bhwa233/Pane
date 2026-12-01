@@ -6,7 +6,7 @@ namespace Pane.DesignData;
 public sealed class FontCatalogSample : IFontCatalog
 {
     public Task<IReadOnlyList<FontFamilyInfo>> GetFamiliesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<FontFamilyInfo>>(
-    [
+    (FontFamilyInfo[])[
         new("HarmonyOS Sans SC", "HarmonyOS Sans SC", true),
         new("MiSans VF", "MiSans VF", true),
         new("Microsoft YaHei UI", "微软雅黑 UI", true),

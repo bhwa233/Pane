@@ -25,7 +25,7 @@ internal static class FileRanking
     static (int Tier, IReadOnlyList<TextSpan>? Spans) MatchName(string name, string text, string[] words)
     {
         var (tier, index) = Match(name, text);
-        if (words.Length == 1) return (tier, index < 0 ? null : [new(index, text.Length)]);
+        if (words.Length == 1) return (tier, index < 0 ? null : (TextSpan[])[new(index, text.Length)]);
         var spans = new List<TextSpan>();
         int lowest = 4;
         foreach (string word in words)

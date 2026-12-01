@@ -42,7 +42,7 @@ public sealed class ClipboardSample : IClipboardHistory
             I("截图", 1280, 720, "#f8b195", "#6c5b7b", "截图工具", 6),
             T(ClipKind.Link, "https://learn.microsoft.com/windows/apps/winui/winui3/", "Edge", 14),
             T(ClipKind.Text, "会议改到周四下午三点，地点不变，记得带上打印好的方案和预算表。", "微信", 31),
-            new((id++).ToString(), ClipKind.Files, null, [@"D:\设计\设计稿-v3.fig", @"D:\设计\图标导出.zip", @"D:\设计\说明.txt"], null, null, null,
+            new((id++).ToString(), ClipKind.Files, null, (string[])[@"D:\设计\设计稿-v3.fig", @"D:\设计\图标导出.zip", @"D:\设计\说明.txt"], null, null, null,
                 "文件资源管理器", Sources["文件资源管理器"], now.AddMinutes(-48), false),
             T(ClipKind.Color, "#3B82F6", "Photoshop", 65),
             T(ClipKind.Text, "磨砂玻璃的层次自下而上是：背后内容模糊、亮度层、着色层、噪点，最后是一圈细微的高光边框。", "记事本", 120),

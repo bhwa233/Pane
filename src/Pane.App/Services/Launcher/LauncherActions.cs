@@ -178,10 +178,10 @@ internal sealed class LauncherActions(LauncherActionPlatform platform,ILauncherE
     internal IReadOnlyList<LauncherItemAction> Get(LauncherItem item,ActionTarget? target,bool portable=false)
     {
         if(target==null)return [];
-        if(target.AliasOnly)return [LauncherItemAction.RunAsAdmin];
+        if(target.AliasOnly)return (LauncherItemAction[])[LauncherItemAction.RunAsAdmin];
         var result=new List<LauncherItemAction>();
         if(item.Kind==LauncherItemKind.App)result.Add(LauncherItemAction.RunAsAdmin);
-        result.AddRange([LauncherItemAction.OpenLocation,LauncherItemAction.CopyPath,LauncherItemAction.Properties]);
+        result.AddRange((LauncherItemAction[])[LauncherItemAction.OpenLocation,LauncherItemAction.CopyPath,LauncherItemAction.Properties]);
         if(!portable&&item.Kind==LauncherItemKind.App&&UninstallMatching.Match(target.Path,platform.ReadUninstall())!=null)result.Add(LauncherItemAction.Uninstall);
         return result;
     }

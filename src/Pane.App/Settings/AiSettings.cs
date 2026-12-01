@@ -65,7 +65,7 @@ public sealed record AiSettings
     }
     /// <summary>界面上的服务商顺序：内置的在前（<see cref="AiPresets.All"/> 的顺序），自定义的按添加顺序。</summary>
     [JsonIgnore] public IReadOnlyList<AiEndpoint> AllEndpoints =>
-        [.. AiPresets.All.Select(PresetEndpoint), .. (Endpoints ?? []).Where(e => AiPresets.Find(e.Id) is null)];
+        (AiEndpoint[])[.. AiPresets.All.Select(PresetEndpoint), .. (Endpoints ?? []).Where(e => AiPresets.Find(e.Id) is null)];
     /// <summary>当前服务商：<see cref="ApiEndpoint"/> 找得到就用它，找不到（被删了、还没迁移）就退回第一个内置服务商。服务和界面都读这个。</summary>
     [JsonIgnore] public AiEndpoint CurrentEndpoint =>
         AllEndpoints.FirstOrDefault(e => e.Id == ApiEndpoint) ?? PresetEndpoint(AiPresets.All[0]);

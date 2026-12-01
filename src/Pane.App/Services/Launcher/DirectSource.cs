@@ -12,9 +12,9 @@ internal sealed class DirectSource(IOpenTargets targets) : LauncherSource(Launch
         var target = await targets.DetectAsync(c.Query, token).ConfigureAwait(false);
         if (target == null) return [];
         if (target.Kind == OpenTargetKind.Url)
-            return [new("direct:url:" + target.Value, LauncherItemKind.Web, Group, target.Value, Strings.Launcher_DirectOpenUrl, new("globe"))];
+            return (LauncherItem[])[new("direct:url:" + target.Value, LauncherItemKind.Web, Group, target.Value, Strings.Launcher_DirectOpenUrl, new("globe"))];
         bool folder = target.Kind == OpenTargetKind.Folder;
-        return [new("direct:path:" + target.Value, folder ? LauncherItemKind.Folder : LauncherItemKind.File, Group, target.Value,
+        return (LauncherItem[])[new("direct:path:" + target.Value, folder ? LauncherItemKind.Folder : LauncherItemKind.File, Group, target.Value,
             folder ? Strings.Launcher_DirectOpenFolder : Strings.Launcher_DirectOpenFile, new(folder ? "folder" : "doc"))];
     }
 

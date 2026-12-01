@@ -23,7 +23,7 @@ public sealed class DataStorageSample : IDataStorage, IDataTransfer
     public async Task<StorageReport> MeasureAsync(CancellationToken cancellationToken)
     {
         await Task.Delay(400, cancellationToken);
-        return new([
+        return new((StorageUsage[])[
             new(StorageCategory.Settings, 46_080, 2, @"C:\Users\你\AppData\Roaming\Pane"), // 不翻译：演示数据
             new(StorageCategory.Usage, 21_504, 2, @"C:\Users\你\AppData\Roaming\Pane"), // 不翻译：演示数据
             new(StorageCategory.Clipboard, 1_342_177_280, 1_284, Default),

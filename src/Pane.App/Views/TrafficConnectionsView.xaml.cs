@@ -21,7 +21,7 @@ public sealed partial class TrafficConnectionsView : UserControl, ISecondaryView
     internal TrafficConnectionsView()
     {
         InitializeComponent();
-        kind = new([(TrafficConnectionsClient.Tcp, "TCP"), (TrafficConnectionsClient.Udp, "UDP")], TrafficConnectionsClient.Tcp,
+        kind = new(((string Value, string Label)[])[(TrafficConnectionsClient.Tcp, "TCP"), (TrafficConnectionsClient.Udp, "UDP")], TrafficConnectionsClient.Tcp,
             ModeStrong, ModeDim, ModeFill.Background, ModeFill.BorderBrush);
         AutomationProperties.SetName(kind, Strings.Traffic_ConnectionsProtocol);
         kind.Changed += (_, _) => _ = RefreshAsync();

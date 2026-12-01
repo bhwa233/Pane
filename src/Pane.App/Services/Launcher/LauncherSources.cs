@@ -127,7 +127,7 @@ internal sealed class FileSource(ILauncherFiles files,ILauncherExecutor executor
 internal sealed class CalculationSource(ILauncherExecutor executor):LauncherSource(LauncherGroups.Calculation,0,"calc:")
 {
     public override int Limit(SourceContext c)=>1;
-    public override Task<IReadOnlyList<LauncherItem>> SearchAsync(SourceContext c,CancellationToken token){token.ThrowIfCancellationRequested();var value=Calculator.Calc(c.Query);return Rows(value==null?[]:[new("calc:"+value,LauncherItemKind.Calculation,Group,value,c.Query+" =",new("equal"))]);}
+    public override Task<IReadOnlyList<LauncherItem>> SearchAsync(SourceContext c,CancellationToken token){token.ThrowIfCancellationRequested();var value=Calculator.Calc(c.Query);return Rows(value==null?[]:(LauncherItem[])[new("calc:"+value,LauncherItemKind.Calculation,Group,value,c.Query+" =",new("equal"))]);}
     public override Task ExecuteAsync(LauncherItem item,SourceContext c,CancellationToken token)=>executor.CopyAsync(item.Id[5..],token);
 }
 internal sealed class AiSource:LauncherSource
@@ -135,7 +135,7 @@ internal sealed class AiSource:LauncherSource
     public AiSource():base(LauncherGroups.Ai,5,"ai:"){}
     public override int Limit(SourceContext c)=>2;
     public override Task<IReadOnlyList<LauncherItem>> SearchAsync(SourceContext c,CancellationToken token){
-        token.ThrowIfCancellationRequested();return Rows(c.Query.Length==0?[]:[new("ai:translate",LauncherItemKind.Ai,Group,string.Format(Strings.Launcher_TranslateQuery, (object?)(c.Query)),Strings.Launcher_TranslateDescription,new("translate")),new("ai:ask",LauncherItemKind.Ai,Group,string.Format(Strings.Launcher_AskQuery, (object?)(c.Query)),Strings.Launcher_AskDescription,new("ai"),Hotkey:"Tab")]);
+        token.ThrowIfCancellationRequested();return Rows(c.Query.Length==0?[]:(LauncherItem[])[new("ai:translate",LauncherItemKind.Ai,Group,string.Format(Strings.Launcher_TranslateQuery, (object?)(c.Query)),Strings.Launcher_TranslateDescription,new("translate")),new("ai:ask",LauncherItemKind.Ai,Group,string.Format(Strings.Launcher_AskQuery, (object?)(c.Query)),Strings.Launcher_AskDescription,new("ai"),Hotkey:"Tab")]);
     }
     public override Task ExecuteAsync(LauncherItem item,SourceContext c,CancellationToken token)=>throw new NotSupportedException(item.Id);
 }

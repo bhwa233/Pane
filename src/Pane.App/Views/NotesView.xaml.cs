@@ -34,6 +34,7 @@ public sealed partial class NotesView : UserControl, IDisposable
     Guid? previewedVersionId;
     string? previewedVersionHash;
     NoteDeleteSnapshot? pendingUndo;
+    TextBox undoEditor;
     bool ready, updating, disposed;
 
     internal NotesView(NoteStore store, NoteSessions sessions, Func<Guid,bool> isPinned, Action<Guid> togglePin,
@@ -70,7 +71,7 @@ public sealed partial class NotesView : UserControl, IDisposable
             var minWidth = Math.Max(SearchBox.MinWidth + 2, NewButton.DesiredSize.Width) + Sidebar.Padding.Left + Sidebar.Padding.Right + Sidebar.BorderThickness.Right;
             SidebarColumn.Width = new GridLength(Math.Clamp(startWidth + e.Cumulative.Translation.X, Math.Min(minWidth, SidebarColumn.MaxWidth), SidebarColumn.MaxWidth));
         };
-        UndoButton.DataContext = RedoButton.DataContext = BodyBox;
+        undoEditor = BodyBox;
         TitleBox.MaxLength = NoteStore.TitleLimit;
         BodyBox.MaxLength = NoteStore.BodyLimit;
         UpdateDocumentActions();
@@ -563,9 +564,13 @@ public sealed partial class NotesView : UserControl, IDisposable
 
     void SearchChanged(object sender, TextChangedEventArgs args) { if (ready && !updating) ReloadList(); }
 
-    void EditorFocused(object sender, RoutedEventArgs args) => UndoButton.DataContext = RedoButton.DataContext = sender;
-    void UndoEditClicked(object sender, RoutedEventArgs args) => ((TextBox)UndoButton.DataContext).Undo();
-    void RedoEditClicked(object sender, RoutedEventArgs args) => ((TextBox)RedoButton.DataContext).Redo();
+    void EditorFocused(object sender, RoutedEventArgs args)
+    {
+        undoEditor = (TextBox)sender;
+        Bindings.Update();
+    }
+    void UndoEditClicked(object sender, RoutedEventArgs args) => undoEditor.Undo();
+    void RedoEditClicked(object sender, RoutedEventArgs args) => undoEditor.Redo();
 
     void SaveClicked(object sender, RoutedEventArgs args) => TrySave();
     void NewClicked(object sender, RoutedEventArgs args) => NewNote();

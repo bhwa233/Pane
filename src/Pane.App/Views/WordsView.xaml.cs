@@ -49,7 +49,7 @@ public sealed partial class WordsView : UserControl, ISecondaryView, IDisposable
         this.segmenter = segmenter;
         this.actions = actions;
         join = Options.Join;
-        joinSeg = new PaneSegmented([("smart", Strings.Words_JoinSmart), ("space", Strings.Words_JoinSpace), ("line", Strings.Words_JoinLine)], JoinValue(join),
+        joinSeg = new PaneSegmented(((string Value, string Label)[])[("smart", Strings.Words_JoinSmart), ("space", Strings.Words_JoinSpace), ("line", Strings.Words_JoinLine)], JoinValue(join),
             SmallStrongProto, SmallProto, FillProto.Background, FillProto.BorderBrush);
         joinSeg.Changed += (_, v) =>
         {
@@ -59,7 +59,7 @@ public sealed partial class WordsView : UserControl, ISecondaryView, IDisposable
             Focus(FocusState.Programmatic);
         };
         JoinHost.Child = joinSeg;
-        KeyHints.Fill(Foot, [([Strings.Common_SpaceKey], Strings.Words_Select), (["Shift", "+", "←", "→"], Strings.Words_Extend), (["Ctrl", "+", "A"], Strings.Words_SelectAll)],
+        KeyHints.Fill(Foot, ((string[] keys, string label)[])[([Strings.Common_SpaceKey], Strings.Words_Select), (["Shift", "+", "←", "→"], Strings.Words_Extend), (["Ctrl", "+", "A"], Strings.Words_SelectAll)],
             HintLabelProto, KbdProto);
         SendButton.Visibility = ModuleGate.On(ModuleIds.Launcher) ? Visibility.Visible : Visibility.Collapsed;
         PreviewKeyDown += OnKeyDown;

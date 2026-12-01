@@ -25,7 +25,7 @@ internal sealed class QuickLinkSource(ILauncherExecutor executor, ILaunchProcess
         var reserved = ReservedKeywords(context.Settings).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var enabled = context.Settings.QuickLinks.Where(entry => entry.Enabled && !reserved.Contains(entry.Keyword));
         var exact = enabled.FirstOrDefault(entry => entry.Keyword.Equals(keyword, StringComparison.OrdinalIgnoreCase));
-        if (exact != null && (argument.Length == 0 || NeedsQuery(exact))) return Rows([Item(exact, argument)]);
+        if (exact != null && (argument.Length == 0 || NeedsQuery(exact))) return Rows((LauncherItem[])[Item(exact, argument)]);
         return Rows(enabled.Where(entry => entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 entry.Keyword.StartsWith(query, StringComparison.OrdinalIgnoreCase))
             .Take(Limit(context)).Select(entry => Item(entry, "")));

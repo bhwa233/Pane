@@ -133,7 +133,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         var preview = Environment.GetEnvironmentVariable("PANE_DESIGN_SELECTION");
         var sel = selection ?? (preview == "-" ? new SelectionResult(null, 0, SelectionFailure.Empty)
                               : preview == "dialog" ? new SelectionResult(null, 0, SelectionFailure.None) { Dialog = DemoDialog }
-                              : preview == "files" ? new SelectionResult(null, 0, SelectionFailure.None) { Files = [.. DesignFiles.Select(name => System.IO.Path.Combine(DesignFolder, name))] }
+                              : preview == "files" ? new SelectionResult(null, 0, SelectionFailure.None) { Files = (string[])[.. DesignFiles.Select(name => System.IO.Path.Combine(DesignFolder, name))] }
                                               : new SelectionResult(string.IsNullOrEmpty(preview) ? DemoSelection : preview, 0, SelectionFailure.None));
         selection = null; // 每次呼出由宿主重新给
         current = sel;
@@ -376,8 +376,8 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         cardAction = a.Id;
         Card.Start(ai, new AiRequest(a.Id, text, null, null), a.Name, a.Glyph, source: null, compact: true,
             a.Id == "translate"
-                ? [(["Enter"], Strings.SuperPanel_PasteReplace), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Tab"], Strings.SuperPanel_TranslateWindow), (["Esc"], Strings.Common_Close)]
-                : [(["Enter"], Strings.SuperPanel_PasteReplaceSelection), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Ctrl", "+", "R"], Strings.Common_Regenerate), (["Esc"], Strings.Common_Close)],
+                ? ((string[] keys, string label)[])[(["Enter"], Strings.SuperPanel_PasteReplace), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Tab"], Strings.SuperPanel_TranslateWindow), (["Esc"], Strings.Common_Close)]
+                : ((string[] keys, string label)[])[(["Enter"], Strings.SuperPanel_PasteReplaceSelection), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Ctrl", "+", "R"], Strings.Common_Regenerate), (["Esc"], Strings.Common_Close)],
             translation: a.Id == "translate" ? AiOptions : null);
         RequestHeight();
     }

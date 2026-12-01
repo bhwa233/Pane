@@ -8,7 +8,7 @@ public sealed class FolderJumpSample : IFolderJump
     public event EventHandler<FolderJumpRequest>? MenuRequested { add { } remove { } }
 
     public IReadOnlyList<FolderJumpEntry> Entries() =>
-    [
+    (FolderJumpEntry[])[
         new(@"D:\照片\2026-10 青岛", "2026-10 青岛", FolderJumpSource.Explorer),
         new(@"C:\Users\你\Downloads", "下载", FolderJumpSource.Explorer),
         new(@"D:\工作\季度汇报", "季度汇报", FolderJumpSource.Recent),

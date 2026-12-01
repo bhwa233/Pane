@@ -48,7 +48,7 @@ public sealed partial class TranslateView : UserControl, ISecondaryView, IDispos
         InitializeComponent();
         Controls.PaneCaret.Attach(Source);
         debounce = new DispatcherQueueTimerHolder(DispatcherQueue, TimeSpan.FromMilliseconds(600), () => _ = Translate(force: false));
-        KeyHints.Fill(Hints, [(["Ctrl", "+", "Enter"], Strings.Translate_TranslateNow), (["Esc"], Strings.Common_Clear)], HintLabelProto, KbdProto);
+        KeyHints.Fill(Hints, ((string[] keys, string label)[])[(["Ctrl", "+", "Enter"], Strings.Translate_TranslateNow), (["Esc"], Strings.Common_Clear)], HintLabelProto, KbdProto);
         PreviewKeyDown += OnKeyDown;
         ai.StatusChanged += OnStatusChanged;
         Unloaded += (_, _) => ai.StatusChanged -= OnStatusChanged;

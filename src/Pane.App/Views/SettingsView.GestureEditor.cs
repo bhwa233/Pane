@@ -233,7 +233,7 @@ public sealed partial class SettingsView
                 }
                 if (chords.Count > 0)
                 {
-                    row.Children.Add(IconButton("plus", Strings.Settings_Gestures_AddChord, () => { d.Command = new G.HotkeyCommand([.. ((G.HotkeyCommand)d.Command).Chords, default]); Render(); }));
+                    row.Children.Add(IconButton("plus", Strings.Settings_Gestures_AddChord, () => { d.Command = new G.HotkeyCommand((G.KeyChord[])[.. ((G.HotkeyCommand)d.Command).Chords, default]); Render(); }));
                     if (chords.Count > 1) row.Children.Add(IconButton("close", Strings.Settings_Gestures_RemoveChord, () => { d.Command = new G.HotkeyCommand(((G.HotkeyCommand)d.Command).Chords.SkipLast(1).ToArray()); Render(); }));
                 }
                 return row;

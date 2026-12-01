@@ -41,13 +41,13 @@ public sealed partial class App
             var trafficAnchor = traffic.DesktopAnchor!;
             var workArea = trafficAnchor with { MonitorId = "Pane.Probe.UnavailableDisplay" };
             traffic.DesktopAnchor = workArea;
-            GlassPanel.RestoreDesktopCards([traffic]);
+            GlassPanel.RestoreDesktopCards((GlassPanel[])[traffic]);
             if (traffic.DesktopAnchor != workArea || traffic.DesktopPlacement?.MonitorId == workArea.MonitorId ||
                 !origins.SequenceEqual(Origins()) ||
                 !originalFile.SequenceEqual(File.ReadAllBytes(settingsPath)))
                 throw new InvalidOperationException("Saved monitor IDs must not affect placement on the selected screen or alter the saved layout.");
             traffic.DesktopAnchor = trafficAnchor;
-            GlassPanel.RestoreDesktopCards([traffic]);
+            GlassPanel.RestoreDesktopCards((GlassPanel[])[traffic]);
             MoveAllCards();
             CancelDesktopArrangement();
             if (!origins.SequenceEqual(Origins()) || screenshot.Size != screenshotSize || !originalFile.SequenceEqual(File.ReadAllBytes(settingsPath)))

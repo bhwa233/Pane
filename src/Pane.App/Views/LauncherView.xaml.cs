@@ -966,7 +966,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         ResultsArea.Visibility = Visibility.Visible;
         Card.HeightBudget = AiMaxHeight - Card.Margin.Top - Card.Margin.Bottom;
         Card.Start(ai, request, title, glyph, source, compact: false,
-            [(["Enter"], Strings.Common_Paste), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Ctrl", "+", "R"], Strings.Common_Regenerate),
+            ((string[] keys, string label)[])[(["Enter"], Strings.Common_Paste), (["Ctrl", "+", "C"], Strings.Common_Copy), (["Ctrl", "+", "R"], Strings.Common_Regenerate),
              (["Tab"], actionId == "translate" ? Strings.Launcher_TranslateWindow : Strings.Launcher_ContinueChat), (["Esc"], Strings.Common_Back)],
             openSettings: () => { CloseRequested?.Invoke(this, EventArgs.Empty); ((App)Application.Current).OpenSettings("ai"); },
             translation: actionId == "translate" ? ((App)Application.Current).Store.Current.Ai : null);
@@ -995,7 +995,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         var question = r.ActionId == "ask"
             ? (r.Text.Length > 0 ? string.Format(Strings.Launcher_QuestionWithAttachment, (object?)(r.Question), (object?)(r.Text)) : r.Question ?? "")
             : $"{cardTitle}：\n{r.Text}";
-        if (Card.IsDone && Card.Result.Length > 0) OpenChat?.Invoke(null, [new(AiChatRole.User, question), new(AiChatRole.Assistant, Card.Result)]);
+        if (Card.IsDone && Card.Result.Length > 0) OpenChat?.Invoke(null, (AiChatMessage[])[new(AiChatRole.User, question), new(AiChatRole.Assistant, Card.Result)]);
         else OpenChat?.Invoke(question, null);
     }
 
@@ -1571,7 +1571,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
         AttachChip.Visibility = Visibility.Visible;
         PlayAttachIn();
         Input.PlaceholderText = Strings.Launcher_AliasPlaceholder;
-        Render(new LauncherResult([item], false), aliasReturnQuery, attachmentMode: false);
+        Render(new LauncherResult((LauncherItem[])[item], false), aliasReturnQuery, attachmentMode: false);
         Input.Text = string.Join(" ", aliases.Get(item.Id));
         Input.SelectAll();
         Input.Focus(FocusState.Programmatic);
@@ -1582,7 +1582,7 @@ public sealed partial class LauncherView : UserControl, IPanelView, IPanelOpenin
     {
         if (aliasItem is not { } item) return;
         FootWhat.Text = message ?? string.Format(Strings.Launcher_AliasEditing, (object?)item.Title);
-        KeyHints.Fill(FootKeys, [(["Enter"], Strings.Common_Save), (["Esc"], Strings.Common_Cancel)], HintLabelProto, KbdProto);
+        KeyHints.Fill(FootKeys, ((string[] keys, string label)[])[(["Enter"], Strings.Common_Save), (["Esc"], Strings.Common_Cancel)], HintLabelProto, KbdProto);
     }
 
     void SaveAlias()

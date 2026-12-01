@@ -18,7 +18,7 @@ public sealed partial class ScreenshotsView
 
     void InitializeScreenshotMode()
     {
-        screenshotMode = new([(ScreenshotMode, Strings.Module_Screenshots_Name), (OcrHistoryMode, Strings.Screenshots_OcrHistory)],
+        screenshotMode = new(((string Value, string Label)[])[(ScreenshotMode, Strings.Module_Screenshots_Name), (OcrHistoryMode, Strings.Screenshots_OcrHistory)],
             ScreenshotMode, ModeTextStrong, ModeTextDim, ModeFill.Background, ModeFill.BorderBrush);
         AutomationProperties.SetName(screenshotMode, Strings.Module_Screenshots_Name + " / " + Strings.Screenshots_OcrHistory);
         ScreenshotModeHost.Content = screenshotMode;

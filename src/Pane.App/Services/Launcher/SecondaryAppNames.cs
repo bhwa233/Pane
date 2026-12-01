@@ -7,7 +7,7 @@ internal static class SecondaryAppNames
     static readonly string[] UninstallParts=["uninstall","unins0","卸载","卸載"];
     static readonly string[] AuxiliaryParts=["帮助","幫助","說明","readme"," help"];
     static readonly string[] PortableParts=["setup","install","update","updater","crash","crashpad","helper","reporter"];
-    static readonly HashSet<string> Generic=new(["launcher","update","updater","setup","uninstall","unins000","app","main","start","run","client","helper"],StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> Generic=new((string[])["launcher","update","updater","setup","uninstall","unins000","app","main","start","run","client","helper"],StringComparer.OrdinalIgnoreCase);
     static bool Help(string name)=>AuxiliaryParts.Any(p=>name.Contains(p,StringComparison.OrdinalIgnoreCase))||name.StartsWith("help",StringComparison.OrdinalIgnoreCase);
     static bool UninstallerFile(string name)
     {

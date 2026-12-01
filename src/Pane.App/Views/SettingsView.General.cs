@@ -181,7 +181,7 @@ public sealed partial class SettingsView
         if (glassOpen)
         {
             var d = app.Glass.Dark ? GlassParameters.Defaults().General.GlassDark : GlassParameters.Defaults().General.GlassLight;
-            rows.Add(Reveal("glass", [
+            rows.Add(Reveal("glass", (FrameworkElement[])[
                 GlassRow(Strings.Settings_Glass_Tint, Strings.Settings_Glass_TintDescription, 0, 1, 0.01, p => p.TintOpacity, (p, v) => p with { TintOpacity = v }, d.TintOpacity),
                 GlassRow(Strings.Settings_Glass_Luminosity, Strings.Settings_Glass_LuminosityDescription, 0, 1, 0.01, p => p.LuminosityOpacity, (p, v) => p with { LuminosityOpacity = v }, d.LuminosityOpacity),
                 GlassRow(Strings.Settings_Glass_Saturation, Strings.Settings_Glass_SaturationDescription, 1, 2, 0.05, p => p.Saturation, (p, v) => p with { Saturation = v }, d.Saturation),

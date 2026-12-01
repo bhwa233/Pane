@@ -12,7 +12,7 @@ internal sealed partial class ClipboardHistory
 
     public async Task<ClipGalleryImportResult> ImportGalleryAsync(IReadOnlyList<string> paths, string collection, CancellationToken cancellationToken)
     {
-        if (paths.Count > GalleryBatchLimit || !ClipboardCollections.Valid([collection])) return new(0, 0, paths.Count);
+        if (paths.Count > GalleryBatchLimit || !ClipboardCollections.Valid((string[])[collection])) return new(0, 0, paths.Count);
         await Ready.WaitAsync(cancellationToken).ConfigureAwait(false);
         return await Task.Run(() => ImportGallery(paths, collection, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
@@ -58,7 +58,7 @@ internal sealed partial class ClipboardHistory
             if (matching < 0) return null;
             var clip = entries[matching];
             if (clip.Entry.Collections?.Contains(collection, ClipboardCollections.NameComparer) == true) return false;
-            var groups = ClipboardCollections.Combine(clip.Entry.Collections, [collection]);
+            var groups = ClipboardCollections.Combine(clip.Entry.Collections, (string[])[collection]);
             entries[matching] = clip with { Entry = clip.Entry with { Collections = groups } };
             Schedule();
             return true;
@@ -93,7 +93,7 @@ internal sealed partial class ClipboardHistory
                     if ((AddMembership(fingerprint) ?? (fingerprint != inputFingerprint ? AddMembership(inputFingerprint) : null)) is { } attached)
                         return attached;
                     entries.Add(new(new(id, ClipKind.Image, null, null, new(thumb), size.Width, size.Height,
-                        Strings.Clipboard_GallerySource, null, DateTimeOffset.UtcNow, false, full, Collections: [collection], Archived: true), fingerprint));
+                        Strings.Clipboard_GallerySource, null, DateTimeOffset.UtcNow, false, full, Collections: (string[])[collection], Archived: true), fingerprint));
                     saved = true;
                     Schedule();
                     return true;

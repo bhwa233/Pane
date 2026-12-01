@@ -16,9 +16,9 @@ public sealed class LauncherSampleSearch : ILauncherSearch, ILauncherItemActions
             LauncherItemKind.App when item.Title == "终端" => [],
             // 安装的软件：全部附加操作（含卸载）；「从应用列表移除」只给便携程序（057），这里不给
             // 微信在演示的「最近使用」里，多一项「从最近使用中移除」
-            LauncherItemKind.App when item.Title == "微信" => [LauncherItemAction.RunAsAdmin, LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties, LauncherItemAction.Uninstall, LauncherItemAction.RemoveFromRecent],
-            LauncherItemKind.App => [LauncherItemAction.RunAsAdmin, LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties],
-            LauncherItemKind.File or LauncherItemKind.Folder => [LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties],
+            LauncherItemKind.App when item.Title == "微信" => (LauncherItemAction[])[LauncherItemAction.RunAsAdmin, LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties, LauncherItemAction.Uninstall, LauncherItemAction.RemoveFromRecent],
+            LauncherItemKind.App => (LauncherItemAction[])[LauncherItemAction.RunAsAdmin, LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties],
+            LauncherItemKind.File or LauncherItemKind.Folder => (LauncherItemAction[])[LauncherItemAction.OpenLocation, LauncherItemAction.CopyPath, LauncherItemAction.Properties],
             _ => []
         };
         return Task.FromResult(result);
@@ -149,7 +149,7 @@ public sealed class LauncherSampleSearch : ILauncherSearch, ILauncherItemActions
             foreach (var (e, m) in list.Select(e => (e, m: Match(e, q))).Where(x => x.m is not null)
                          .OrderByDescending(x => x.m!.Value.score).Take(limit))
             {
-                IReadOnlyList<TextSpan>? spans = m!.Value.span is { } s ? [s] : null;
+                IReadOnlyList<TextSpan>? spans = m!.Value.span is { } s ? (TextSpan[])[s] : null;
                 var glyph = kind == LauncherItemKind.File && e.Glyph == "folder" ? "folder" : e.Glyph;
                 // 文件夹照真实服务给 Folder（行尾标签按它显示「文件夹」）
                 var itemKind = kind == LauncherItemKind.File && e.Glyph == "folder" ? LauncherItemKind.Folder : kind;

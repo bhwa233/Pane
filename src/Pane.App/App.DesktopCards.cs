@@ -475,7 +475,7 @@ public sealed partial class App
         { ReportFailure(Strings.DesktopCards_Title, error); }
     }
 
-    IEnumerable<GlassPanel> DesktopCardPanels() => desktopTrafficCard is { } traffic ? [traffic] : [];
+    IEnumerable<GlassPanel> DesktopCardPanels() => desktopTrafficCard is { } traffic ? (GlassPanel[])[traffic] : [];
     bool HasDesktopCardPanels => desktopTrafficCard != null || desktopScreenshots.Count != 0;
 
     System.Drawing.Rectangle[] DesktopCardObstacles(GlassPanel? except = null, DesktopNoteWindow? exceptNote = null, Window? exceptScreenshot = null) =>

@@ -13,7 +13,7 @@ public sealed class AiSample : IAiService
     public string? CurrentModelName => Status == AiStatus.Ready ? "演示模型" : null;
 
     public IReadOnlyList<AiAction> Actions { get; } =
-    [
+    (AiAction[])[
         new("translate", "翻译", "translate", "把下面的文字翻译成{lang}：\n{text}"),
         new("summary", "总结", "note", "用一句话总结：\n{text}"),
         new("polish", "润色", "brush", "润色下面的文字，保持原意：\n{text}"),
@@ -70,7 +70,7 @@ public sealed class AiSample : IAiService
         + "更多推导见 [维基百科](https://zh.wikipedia.org/wiki/一元二次方程)。";
 
     public Task<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<AiModel>>([new("demo", "演示模型"), new("demo-mini", "演示模型 mini")]);
+        Task.FromResult<IReadOnlyList<AiModel>>((AiModel[])[new("demo", "演示模型"), new("demo-mini", "演示模型 mini")]);
 
     public string? TranslationModelName => Status == AiStatus.Ready ? "演示模型 mini" : null;
     public string? CurrentModelId => Status == AiStatus.Ready ? "demo" : null;

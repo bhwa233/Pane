@@ -45,9 +45,9 @@ internal sealed class SearchName(string name,NameToken[] tokens)
     {
         var q=query.ToLowerInvariant();if(q.Length==0)return null;
         int i=lower.IndexOf(q,StringComparison.Ordinal);
-        if(i==0)return new(100,[new(0,q.Length)]);
+        if(i==0)return new(100,(TextSpan[])[new(0,q.Length)]);
         var spans=Phonetic(q,true,true)??Phonetic(q,true,true,wordInitials);if(spans!=null)return new(90,phoneticHighlights?spans:[]);
-        if(i>=0)return new(70,[new(i,q.Length)]);
+        if(i>=0)return new(70,(TextSpan[])[new(i,q.Length)]);
         spans=Phonetic(q,false,true);if(spans!=null)return new(60,phoneticHighlights?spans:[]);
         spans=Phonetic(q,true,false)??Phonetic(q,true,false,wordInitials);if(spans!=null)return new(45,phoneticHighlights?spans:[]);
         spans=Phonetic(q,false,false);if(spans!=null)return new(35,phoneticHighlights?spans:[]);

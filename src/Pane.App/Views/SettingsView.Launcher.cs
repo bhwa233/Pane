@@ -130,8 +130,8 @@ public sealed partial class SettingsView
         var scan = PortableApps ?? PortableAppsSample.Instance;
         var portable = l.Portable.Where(p => p.Kind != PortableKind.Learned).Select(p => PortableRow(p, scan)).ToList<FrameworkElement>();
         portable.Add(AddRow(
-            Button(Strings.Settings_Launcher_AddFolder, "folder-plus", async () => { if (await PickFavorite(true) is { } e) AddPortable([e.Path]); }),
-            Button(Strings.Settings_Launcher_AddProgram, "plus", async () => { if (await PickPortableProgram() is { } path) AddPortable([path]); })));
+            Button(Strings.Settings_Launcher_AddFolder, "folder-plus", async () => { if (await PickFavorite(true) is { } e) AddPortable((string[])[e.Path]); }),
+            Button(Strings.Settings_Launcher_AddProgram, "plus", async () => { if (await PickPortableProgram() is { } path) AddPortable((string[])[path]); })));
         var learnedEntries = l.Portable.Where(p => p.Kind == PortableKind.Learned).OrderByDescending(p => p.AddedAt).ToList();
         var learned = learnedEntries.Count;
         if (learned == 0) learnedOpen = false;
@@ -198,7 +198,7 @@ public sealed partial class SettingsView
             tail.Add(del);
             return ListRow("globe", label, e.UrlTemplate, true, tail.ToArray());
         }).ToList();
-        engines.Add(addingEngine ? Reveal("engine", [EngineForm()]) : AddRow(Button(Strings.Settings_Launcher_AddEngine, "plus", () => { addingEngine = true; revealKey = "engine"; Render(); })));
+        engines.Add(addingEngine ? Reveal("engine", (FrameworkElement[])[EngineForm()]) : AddRow(Button(Strings.Settings_Launcher_AddEngine, "plus", () => { addingEngine = true; revealKey = "engine"; Render(); })));
         engines.Insert(0, Row(Strings.Settings_Launcher_WebSuggestions, Strings.Settings_Launcher_WebSuggestionsDescription,
             Switch(l.WebSuggestions, v => SaveLauncher(x => x with { WebSuggestions = v }))));
         // 记住网页搜索（issue 39）：关键字搜网页时记下搜过的词；「清空」删掉全部站点的记录，没有记录时变灰

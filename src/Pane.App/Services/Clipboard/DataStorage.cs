@@ -48,7 +48,7 @@ internal sealed partial class DataStorage : IDataStorage, IDataTransfer
             StorageCategory.Settings=>new[]{"settings.json","gestures.json"}.Select(p=>Path.Combine(data,p)),
             StorageCategory.Usage=>new[]{"launcher-usage.json","terminal-history.json","web-search-history.json"}.Select(p=>Path.Combine(data,p)),
             StorageCategory.Clipboard=>new[]{Path.Combine(data,"clipboard")},
-            StorageCategory.Cache=>CacheFiles.Concat(["launcher-icons","masked-icons","file-icons","engine-icons","updates"]).Select(p=>Path.Combine(data,p)),
+            StorageCategory.Cache=>CacheFiles.Concat((string[])["launcher-icons","masked-icons","file-icons","engine-icons","updates"]).Select(p=>Path.Combine(data,p)),
             StorageCategory.Logs=>new[]{Path.Combine(data,"logs")},_=>[]};
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(string root in roots)foreach(string path in Walk(root,token))if(seen.Add(path))yield return path;
@@ -116,7 +116,7 @@ internal sealed partial class DataStorage : IDataStorage, IDataTransfer
             if(!reuse&&!Path.GetFileName(target).Equals("Pane",StringComparison.OrdinalIgnoreCase))target=Path.Combine(target,"Pane");
             string real=StorageLocation.ResolvePath(target);
             if(real.StartsWith(@"\\")||new DriveInfo(Path.GetPathRoot(real)!).DriveType!=DriveType.Fixed)throw new IOException();
-            foreach(string forbidden in SystemDirectories.Concat([InstallDirectory,settings.DirectoryPath]))
+            foreach(string forbidden in SystemDirectories.Concat((string[])[InstallDirectory,settings.DirectoryPath]))
                 if(StorageLocation.Within(real,StorageLocation.ResolvePath(forbidden)))throw new IOException();
             var ancestor=new DirectoryInfo(target);while(!ancestor.Exists)ancestor=ancestor.Parent??throw new IOException();
             StorageLocation.Probe(ancestor.FullName);return real;

@@ -68,7 +68,7 @@ public sealed partial class SettingsView
         }
         rows.Add(appHotkeyQuery == null
             ? AddRow(Button(Strings.Settings_Hotkeys_AddApp, "plus", () => { appHotkeyQuery = ""; revealKey = "apphotkey"; Render(); }))
-            : Reveal("apphotkey", [AppHotkeyPicker(apps.Values, launcher)]));
+            : Reveal("apphotkey", (FrameworkElement[])[AppHotkeyPicker(apps.Values, launcher)]));
         return rows.ToArray();
     }
 

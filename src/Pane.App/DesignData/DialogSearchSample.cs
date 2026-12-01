@@ -12,9 +12,9 @@ public sealed class DialogSearchSample(string mode) : IDialogSearch
     // 假对话框：主屏左上 (360, 160)，800 × 520（物理像素）
     public FileDialogInfo? Current { get; } = mode switch
     {
-        "save" => new(0, 360, 160, 1160, 680, true, false, true, ["png"], "PNG", AppName: "画图"), // 不翻译：演示数据
+        "save" => new(0, 360, 160, 1160, 680, true, false, true, (string[])["png"], "PNG", AppName: "画图"), // 不翻译：演示数据
         "folder" => new(0, 360, 160, 1160, 680, true, false, false, null, null, FoldersOnly: true, AppName: "Visual Studio Code"),
-        _ => new(0, 360, 160, 1160, 680, true, false, false, ["png", "jpg", "jpeg", "psd", "heic", "svg"], "图像文件", AppName: "画图"), // 不翻译：演示数据
+        _ => new(0, 360, 160, 1160, 680, true, false, false, (string[])["png", "jpg", "jpeg", "psd", "heic", "svg"], "图像文件", AppName: "画图"), // 不翻译：演示数据
     };
 
     static readonly (string Path, bool Folder, int Days)[] Index =
@@ -42,7 +42,7 @@ public sealed class DialogSearchSample(string mode) : IDialogSearch
                 var name = System.IO.Path.GetFileName(x.Path);
                 var at = name.IndexOf(text, StringComparison.OrdinalIgnoreCase);
                 var category = x.Folder ? FileCategory.Folder : System.IO.Path.GetExtension(name) == ".docx" ? FileCategory.Document : System.IO.Path.GetExtension(name) == ".xlsx" ? FileCategory.Spreadsheet : FileCategory.Image;
-                return new FileHit(x.Path, name, category, x.Folder ? null : 412_000, DateTimeOffset.Now.AddDays(-x.Days), at >= 0 ? [new TextSpan(at, text.Length)] : null);
+                return new FileHit(x.Path, name, category, x.Folder ? null : 412_000, DateTimeOffset.Now.AddDays(-x.Days), at >= 0 ? (TextSpan[])[new TextSpan(at, text.Length)] : null);
             });
 
     public Task<DialogSearchResult> SearchAsync(string text, FileDialogInfo? dialog, int maxFiles, CancellationToken cancellationToken)
@@ -50,7 +50,7 @@ public sealed class DialogSearchSample(string mode) : IDialogSearch
         var hits = Hits(text, dialog).ToList();
         var folders = hits.Where(h => h.Category == FileCategory.Folder).ToList();
         var files = hits.Where(h => h.Category != FileCategory.Folder).ToList();
-        return Task.FromResult(new DialogSearchResult([.. folders.Take(8), .. files.Take(maxFiles)], hits.Count));
+        return Task.FromResult(new DialogSearchResult((FileHit[])[.. folders.Take(8), .. files.Take(maxFiles)], hits.Count));
     }
 
     public Task NavigateAsync(nint dialog, string folder, string? fileName, bool confirm, CancellationToken cancellationToken) => Task.CompletedTask;

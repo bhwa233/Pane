@@ -51,7 +51,7 @@ internal sealed class MigrationHarness {
         frames.Tick+=(_,_)=>{foreach(var p in windows) if(p.Active)p.Tick(); if(!windows.Any(p=>p.Active))frames.Stop();};
         sampling=queue.CreateTimer(); sampling.Interval=TimeSpan.FromSeconds(1);
         sampling.Tick+=(_,_)=>Sample();
-        Host=new ModuleHost([new ProbeModule("probe-notes",()=>MakeOrdinary("notes")),
+        Host=new ModuleHost((ICapabilityModule[])[new ProbeModule("probe-notes",()=>MakeOrdinary("notes")),
             new ProbeModule("probe-history",()=>MakeOrdinary("history")),
             new ProbeModule("probe-traffic",()=>{MakeOrdinary("traffic");sampling.Start();}),
             new ProbeModule("probe-desktop",MakeDesktop)],store,()=>false);
@@ -97,10 +97,28 @@ internal sealed class MigrationHarness {
         if(samples%10==0)Record("sampling");
     }
     public void Record(string operation) {
-        File.WriteAllText(Path.Combine(store.DirectoryPath,"probe-state.json"),JsonSerializer.Serialize(new{
-            operation,revision,draft,samples,switches,views,cancelled,completed,showingDesktop,
-            handles=windows.Select(w=>new{input=w.Input.ToInt64(),visual=w.Visual.ToInt64(),w.Shown}).ToArray()
-        },new JsonSerializerOptions{WriteIndented=true}));
+        using var output = File.Create(Path.Combine(store.DirectoryPath, "probe-state.json"));
+        using var json = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true });
+        json.WriteStartObject();
+        json.WriteString("operation", operation);
+        json.WriteNumber("revision", revision);
+        json.WriteString("draft", draft);
+        json.WriteNumber("samples", samples);
+        json.WriteNumber("switches", switches);
+        json.WriteNumber("views", views);
+        json.WriteNumber("cancelled", cancelled);
+        json.WriteNumber("completed", completed);
+        json.WriteBoolean("showingDesktop", showingDesktop);
+        json.WriteStartArray("handles");
+        foreach (var window in windows) {
+            json.WriteStartObject();
+            json.WriteNumber("input", window.Input.ToInt64());
+            json.WriteNumber("visual", window.Visual.ToInt64());
+            json.WriteBoolean("Shown", window.Shown);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+        json.WriteEndObject();
     }
     sealed class ProbeModule(string id,Action start):ICapabilityModule {
         public ModuleInfo Info=>new(id,ModuleCategory.System,"square",true,[]);
@@ -109,7 +127,7 @@ internal sealed class MigrationHarness {
     }
 }
 
-internal sealed class ProbeView : UserControl, IPanelView {
+internal sealed partial class ProbeView : UserControl, IPanelView {
     readonly MigrationHarness state;
     readonly StackPanel root=new(){Spacing=12,Padding=new Thickness(20)};
     readonly string kind;
@@ -121,7 +139,7 @@ internal sealed class ProbeView : UserControl, IPanelView {
     CancellationTokenSource? task;
     bool active,editing;
     public Size PreferredSize=>kind=="desktop"?new(1160,680):new(410,480);
-    public event EventHandler<Size>? SizeRequested;
+    public event EventHandler<Size>? SizeRequested { add { } remove { } }
     public event EventHandler? CloseRequested;
     public UIElement? DragRegion=>null;
     public ProbeView(MigrationHarness state,string kind,bool card) {

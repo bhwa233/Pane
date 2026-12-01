@@ -242,7 +242,7 @@ public sealed partial class App
         if (!capsuleQueues.TryGetValue(key, out var host) || !host.Shown) return;
         host.RequestSize(QueueHostSize(key, edge, members));
         host.DesktopAnchor = QueueHostAnchor(key, edge, members);
-        GlassPanel.RestoreDesktopCards([host]);
+        GlassPanel.RestoreDesktopCards((GlassPanel[])[host]);
     }
 
     void PlaceQueueHost(string key, NoteEdge edge, int members)

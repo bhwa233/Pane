@@ -17,7 +17,7 @@ public static class AiPresets
 {
     /// <summary>下拉框里的顺序。地址和模型于 2026-11-03 按各家官方文档核实（052）。</summary>
     public static IReadOnlyList<AiPreset> All { get; } =
-    [
+    (AiPreset[])[
         new("deepseek", "DeepSeek", "https://api.deepseek.com", "deepseek-flash", null, "https://platform.deepseek.com/api_keys"),
         new("qwen", "通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", null, "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key"), // 不翻译：服务商名
         // Kimi 先不列（设计，2026-11-03）：K3 系列多轮对话要回传 reasoning_content，现有 AiChatMessage 表达不了，「继续对话」会出错（052 汇报第 6 节）。

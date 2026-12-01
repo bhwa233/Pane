@@ -133,7 +133,7 @@ internal sealed class FileSearch(IEverythingIpc ipc,ILauncherExecutor executor,F
     // 和启动器文件结果共用名字的直接匹配规则；路径命中不高亮文件名。
     internal static IReadOnlyList<TextSpan>? Highlights(string name,string query){
         int index=name.IndexOf(query,StringComparison.OrdinalIgnoreCase);
-        return index<0?null:[new(index,query.Length)];
+        return index<0?null:(TextSpan[])[new(index,query.Length)];
     }
     internal Func<string,FileHit?> FolderProbe {get;set;}=ReadFolder;
     static FileHit? ReadFolder(string path)
@@ -181,7 +181,7 @@ internal sealed class FileSearch(IEverythingIpc ipc,ILauncherExecutor executor,F
         }
         cancellationToken.ThrowIfCancellationRequested();
         if(folder!=null){
-            IReadOnlyList<FileHit> items=includeFolder?[folder,..page.Items]:page.Items;
+            IReadOnlyList<FileHit> items=includeFolder?(FileHit[])[folder,..page.Items]:page.Items;
             return new(items,page.Total+1,counts,folder.Path);
         }
         return new(rank ? page.Items : page.Items.Select(hit=>hit with{Highlights=Highlights(hit.Name,text)}).ToArray(),page.Total,counts);

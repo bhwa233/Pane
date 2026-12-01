@@ -72,11 +72,11 @@ public sealed partial class SettingsView
         Group(Strings.Settings_Gestures_Basic, rows.ToArray());
 
         // 编辑中的那一行换成编辑器；新加的编辑器放在最后
-        var list = config.Global.Select((g, i) => draft is { App: < 0 } d && d.Index == i ? Reveal("gesture", [GestureEditor(d, config)])
+        var list = config.Global.Select((g, i) => draft is { App: < 0 } d && d.Index == i ? Reveal("gesture", (FrameworkElement[])[GestureEditor(d, config)])
             : ListRow(Arrows(g), Text(g.Name, LabelProto), GestureSub(g), false,
                 IconButton("chev-r", Strings.Common_Edit, () => EditGesture(i)),
                 IconButton("close", Strings.Settings_Gestures_Delete, () => { draft = null; SaveGestures(x => x with { Global = x.Global.Where((_, j) => j != i).ToArray() }); }))).ToList();
-        if (draft is { App: < 0, Index: < 0 } fresh) list.Add(Reveal("gesture", [GestureEditor(fresh, config)]));
+        if (draft is { App: < 0, Index: < 0 } fresh) list.Add(Reveal("gesture", (FrameworkElement[])[GestureEditor(fresh, config)]));
         else if (draft is not { App: < 0 }) list.Add(AddRow(Button(Strings.Settings_Gestures_Add, "plus", () => EditGesture(-1))));
         Group(string.Format(Strings.Settings_Gestures_Count, (object?)(config.Global.Count)), list.ToArray(),
             Strings.Settings_Gestures_PatternDescription);
@@ -133,7 +133,7 @@ public sealed partial class SettingsView
         {
             if (await PickProgram() is not { } exe) return;
             SaveGestures(x => x.Apps.Any(r => string.Equals(r.ExePath, exe, StringComparison.OrdinalIgnoreCase) && r.WindowClass == null) ? x
-                : x with { Apps = [.. x.Apps, new G.AppRule(exe, null, G.AppRuleMode.Disabled, [])] });
+                : x with { Apps = (G.AppRule[])[.. x.Apps, new G.AppRule(exe, null, G.AppRuleMode.Disabled, [])] });
         })));
         Group(Strings.Settings_Gestures_Programs, rows.ToArray(), Strings.Settings_Gestures_ProgramsDescription);
     }
@@ -147,7 +147,7 @@ public sealed partial class SettingsView
         {
             var b = rule.Bindings[k];
             int at = k;
-            if (draft is { } d && d.App == appIndex && d.Index == k) { rows.Add(Reveal("gesture", [GestureEditor(d, config)])); continue; }
+            if (draft is { } d && d.App == appIndex && d.Index == k) { rows.Add(Reveal("gesture", (FrameworkElement[])[GestureEditor(d, config)])); continue; }
             var covered = config.Global.FirstOrDefault(g => G.GestureMatcher.Same(g.Pattern, b.Pattern));
             var sub = covered != null ? string.Format(Strings.Settings_Gestures_OverrideDescription, GestureSub(b), covered.Name) : GestureSub(b);
             var row = ListRow(Arrows(b), Text(b.Name, LabelProto), sub, false,
@@ -160,7 +160,7 @@ public sealed partial class SettingsView
             row.Margin = new Thickness(28, 0, 0, 0);
             rows.Add(row);
         }
-        if (draft is { Index: < 0 } fresh && fresh.App == appIndex) rows.Add(Reveal("gesture", [GestureEditor(fresh, config)]));
+        if (draft is { Index: < 0 } fresh && fresh.App == appIndex) rows.Add(Reveal("gesture", (FrameworkElement[])[GestureEditor(fresh, config)]));
         else if (draft is not { App: >= 0 })
         {
             var add = AddRow(Button(Strings.Settings_Gestures_AddProgramBinding, "plus", () => EditGesture(-1, appIndex)));

@@ -29,9 +29,9 @@ public sealed partial class SettingsView
                 Switch(link.Enabled, enabled => UpdateQuickLink(link, link with { Id = Guid.NewGuid(), Enabled = enabled })),
                 IconButton("pencil", Strings.Common_Edit, () => OpenQuickLinkForm(link.Id)),
                 IconButton("trash", Strings.Common_Delete, () => UpdateQuickLink(link, null))));
-            if (editingQuickLink == link.Id) rows.Add(Reveal(QuickLinkFormKey, [QuickLinkForm(link)]));
+            if (editingQuickLink == link.Id) rows.Add(Reveal(QuickLinkFormKey, (FrameworkElement[])[QuickLinkForm(link)]));
         }
-        if (editingQuickLink == Guid.Empty) rows.Add(Reveal(QuickLinkFormKey, [QuickLinkForm(null, quickLinkPreset)]));
+        if (editingQuickLink == Guid.Empty) rows.Add(Reveal(QuickLinkFormKey, (FrameworkElement[])[QuickLinkForm(null, quickLinkPreset)]));
         else if (editingQuickLink == null)
         {
             var add = Button(Strings.QuickLinks_Add, "plus", () => OpenQuickLinkForm(Guid.Empty));

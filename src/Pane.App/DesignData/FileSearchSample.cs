@@ -57,7 +57,7 @@ public sealed class FileSearchSample : IFileSearch
         var page = list.Skip(offset).Take(count).Select(f =>
         {
             int i = f.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase);
-            return new FileHit(System.IO.Path.Combine(f.Folder, f.Name), f.Name, f.Category, f.Size, f.Modified, i >= 0 ? [new TextSpan(i, q.Length)] : null);
+            return new FileHit(System.IO.Path.Combine(f.Folder, f.Name), f.Name, f.Category, f.Size, f.Modified, i >= 0 ? (TextSpan[])[new TextSpan(i, q.Length)] : null);
         }).ToList();
         return new(page, list.Count, counts);
     }

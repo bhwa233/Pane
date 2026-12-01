@@ -349,7 +349,7 @@ public sealed partial class SettingsView
             toggle.Content = chevron;
             var item = new StackPanel();
             item.Children.Add(Row(label, desc, toggle));
-            if (open) item.Children.Add(Reveal(key, [new Border { Padding = new Thickness(14, 2, 14, 14), Child = NotesBlock(n, int.MaxValue, null) }]));
+            if (open) item.Children.Add(Reveal(key, (FrameworkElement[])[new Border { Padding = new Thickness(14, 2, 14, 14), Child = NotesBlock(n, int.MaxValue, null) }]));
             return item;
         }
     }

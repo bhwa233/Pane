@@ -5,7 +5,7 @@ namespace Pane.DesignData;
 public sealed class AppIconsSample : IAppIconCatalog
 {
     public IReadOnlyList<AppIconInfo> Apps() =>
-    [
+    (AppIconInfo[])[
         new("app:photoshop", "Adobe Photoshop", null, AppIconKind.Full),
         new("app:obs", "OBS Studio", null, AppIconKind.Plate),
         new("app:steam", "Steam", null, AppIconKind.Neutral),

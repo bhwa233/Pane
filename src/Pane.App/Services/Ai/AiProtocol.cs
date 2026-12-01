@@ -57,7 +57,7 @@ internal static class AiProtocol
             return(null,false,false);
         }catch(Exception e) when(e is JsonException or InvalidOperationException){throw new AiNetworkException(Strings.Ai_InvalidResponse);}
     }
-    internal static byte[] Body(string model,string prompt,bool chat)=>Body(model,[new(AiChatRole.User,prompt)],chat);
+    internal static byte[] Body(string model,string prompt,bool chat)=>Body(model,(AiChatMessage[])[new(AiChatRole.User,prompt)],chat);
     internal static bool UnsupportedReasoning(JsonElement body)
     {
         var error=body.ValueKind==JsonValueKind.Object&&body.TryGetProperty("error",out var e)?e:body;

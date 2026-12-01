@@ -26,7 +26,7 @@ public sealed partial class TrafficHistoryView : UserControl, IDisposable
     internal TrafficHistoryView()
     {
         InitializeComponent();
-        historyMode = new([("time", Strings.Traffic_HistoryByTime), ("apps", Strings.Traffic_HistoryByApplication)],
+        historyMode = new(((string Value, string Label)[])[("time", Strings.Traffic_HistoryByTime), ("apps", Strings.Traffic_HistoryByApplication)],
             "time", ModeStrong, ModeDim, ModeSurface.Background, ModeSurface.BorderBrush);
         AutomationProperties.SetName(historyMode, Strings.Traffic_HistoryGrouping);
         historyMode.Changed += (_, _) => { if (started) Reload(); };

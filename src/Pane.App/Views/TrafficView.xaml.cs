@@ -80,7 +80,7 @@ public sealed partial class TrafficView : UserControl, IDisposable
             processTraffic.SetEnabled(value);
         };
         ProcessSwitchHost.Child = processSwitch;
-        processMode = new PaneSegmented([(RateMode, Strings.Traffic_Live), (AppRunMode, Strings.Traffic_AppRun)], RateMode,
+        processMode = new PaneSegmented(((string Value, string Label)[])[(RateMode, Strings.Traffic_Live), (AppRunMode, Strings.Traffic_AppRun)], RateMode,
             ProcessStatus, ProcessStatus, TogglePrototype.Background, TogglePrototype.BorderBrush) { IsEnabled = false };
         AutomationProperties.SetName(processMode, Strings.Traffic_ProcessDisplayMode);
         processMode.Changed += (_, _) => ChangeRanking();

@@ -632,11 +632,11 @@ public sealed partial class ClipboardView : UserControl, IPanelView, IClipRowAct
         Foot.Children.Clear();
         if (ForLauncher)
         {
-            KeyHints.Fill(Foot, [(["↑", "↓"], Strings.Clipboard_Select), (["Enter"], Strings.Clipboard_FillLauncher), (["Esc"], Strings.Clipboard_BackToLauncher)], HintLabelProto, KbdProto);
+            KeyHints.Fill(Foot, ((string[] keys, string label)[])[(["↑", "↓"], Strings.Clipboard_Select), (["Enter"], Strings.Clipboard_FillLauncher), (["Esc"], Strings.Clipboard_BackToLauncher)], HintLabelProto, KbdProto);
             return;
         }
         KeyHints.Fill(Foot,
-        [
+        ((string[] keys, string label)[])[
             (["↑", "↓"], Strings.Clipboard_Select), (["Enter"], copy ? Strings.Common_Copy : WorkspacePasteTarget == null ? Strings.Common_Paste : Strings.CardDesktop_PasteBack),
             (["Shift", "+", "Enter"], Strings.Clipboard_PlainText),
             (["Alt", "+", "1~9"], copy ? Strings.Common_Copy : Strings.Clipboard_QuickPaste), .. send ? new[] { (new[] { "Tab" }, Strings.Clipboard_SendToLauncher) } : [],

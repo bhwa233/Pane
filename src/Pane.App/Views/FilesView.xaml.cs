@@ -597,7 +597,7 @@ public sealed partial class FilesView : UserControl, ISecondaryView, IDisposable
             Windows.Storage.IStorageItem item = row.Hit.Category == FileCategory.Folder
                 ? await Windows.Storage.StorageFolder.GetFolderFromPathAsync(row.Hit.Path)
                 : await Windows.Storage.StorageFile.GetFileFromPathAsync(row.Hit.Path);
-            args.Data.SetStorageItems([item]);
+            args.Data.SetStorageItems((Windows.Storage.IStorageItem[])[item]);
             args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
         }
         catch (Exception) { args.Cancel = true; }
