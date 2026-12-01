@@ -36,7 +36,7 @@ export async function readClipboard(db, query) {
   const operation = query.get('operation');
   requireValue(before === null || (integer(Number(before)) && uuid.test(operation)));
   const rows = await db.prepare(`SELECT id, hex(cipher) AS cipher, object_id AS objectId,
-      copied_at AS copiedAt, operation_id AS operationId FROM clipboard
+      device_id AS deviceId, copied_at AS copiedAt, operation_id AS operationId FROM clipboard
     WHERE ?1 IS NULL OR (copied_at, operation_id) < (?1, ?2)
     ORDER BY copied_at DESC, operation_id DESC LIMIT ?3`)
     .bind(before === null ? null : Number(before), operation, pageSize).all();
