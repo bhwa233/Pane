@@ -22,13 +22,13 @@ $paneState = Join-Path $env:TEMP 'pane-sync-local'
 pnpm exec wrangler dev --local --config dist/server/wrangler.json --config D:/code/Pane/cloud-sync/wrangler.jsonc --config data-service/wrangler.jsonc --port 3014 --persist-to $paneState --var EDIT_CODE:<测试密码> --var SESSION_SECRET:<独立测试签名密钥>
 ```
 
-登录 `http://127.0.0.1:3014/pane` 后生成配对码。在 Pane 的「设置 → 数据 → 云端同步」填入 `http://127.0.0.1:8793`、配对码和测试密码。首次配对在这里选择是否上传新剪贴板。
+登录 `http://127.0.0.1:3014/pane` 后生成配对码，向站点的 `POST /api/pane/redeem` 提交配对码 `code` 和测试设备名 `name`。Windows 发布版使用内置的正式站点地址。
 
 ## 部署参数
 
 - 预览使用 `pane-sync`、`pane-sync-images`。生产使用 `pane-sync-production`、`pane-sync-images-production`。在对应环境创建独立 D1 和私有 R2，并将真实 D1 ID 写入 Wrangler 配置。
-- 先给对应环境应用 D1 迁移，并部署同步 Worker。站点绑定 `PANE_SYNC` 指向相同环境的 `PaneSyncSite`。桌面端配对使用同步 Worker 的 HTTPS 地址。
-- own 的生产配对地址为 `https://pane-sync-production.404174262.workers.dev`，已填入 Windows 设置页。
+- 先确认对应环境已应用 D1 迁移，再依次部署同步 Worker、own 网站、Windows 客户端。网站绑定 `PANE_SYNC` 指向相同环境的 `PaneSyncSite`。
+- Windows 在 `https://own.bhwa233.com` 兑换配对码，配对后通过内置的同步 Worker 地址上传和拉取密文。
 - 使用 `wrangler secret put PAIRING_SECRET --config cloud-sync/wrangler.jsonc --env production` 设置独立的随机密钥，预览环境去掉 `--env production`。每次只保留最新发出的 6 位配对码，10 分钟内可使用一次。输错 5 次后须重新生成，以限制对短码的猜测次数。已配对设备继续使用自己的访问凭据。
 - `SYNC_RETENTION_DAYS` 默认 90 天，用于压缩增量日志和清理操作记录。客户端游标早于压缩点时会拉取全量。`ORPHAN_RETENTION_HOURS` 默认 24 小时，用于区分未提交的遗留对象与正常上传。
 - own 的密码通过 `EDIT_CODE` 管理。更改后先以新密码登录，再到「Pane → 设备与密钥 → own 改密后更新同步密钥」，用旧密码解封、用当前密码重新包装。现有配对设备持有原内容密钥，可继续同步。

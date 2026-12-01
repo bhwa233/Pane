@@ -9,29 +9,6 @@ internal static class SyncCrypto
     const int NonceSize = 12;
     const int TagSize = 16;
     const int HeaderSize = 17;
-    // The sync plan uses the OWASP PBKDF2-SHA-256 work factor. Each wrapper records its own parameters.
-    const int Iterations = 600_000;
-
-    internal static WrappedKey Wrap(string space, Guid keyId, byte[] contentKey, string password)
-    {
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var key = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
-        try
-        {
-            return new(Format, keyId, Iterations, salt, Seal(key, contentKey, Aad(space, "key", keyId.ToString())));
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
-    internal static byte[] Unwrap(string space, WrappedKey wrapped, string password)
-    {
-        if (wrapped.Format != Format || wrapped.Iterations < Iterations || wrapped.Salt.Length != 16)
-            throw new CryptographicException("Unsupported sync key wrapper");
-        var key = Rfc2898DeriveBytes.Pbkdf2(password, wrapped.Salt, wrapped.Iterations, HashAlgorithmName.SHA256, 32);
-        try { return Open(key, wrapped.Cipher, Aad(space, "key", wrapped.KeyId.ToString())); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
     // Wire format: version, RFC 4122 key ID, nonce, ciphertext, GCM authentication tag.
     internal static byte[] Encrypt(SyncCredentials credentials, ReadOnlySpan<byte> plaintext, string kind, string entity, string field)
     {

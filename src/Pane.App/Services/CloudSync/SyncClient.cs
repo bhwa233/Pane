@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Pane.Localization;
@@ -16,32 +15,20 @@ internal sealed class SyncRequestException(HttpStatusCode status, SyncFailure fa
 
 internal sealed class SyncClient
 {
-    const string Space = "pane";
+    internal const string Site = "https://own.bhwa233.com";
+    const string SyncEndpoint = "https://pane-sync-production.404174262.workers.dev";
     static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false });
 
-    internal static async Task<SyncCredentials> Pair(string endpoint, string code, string password, CancellationToken token)
+    internal static async Task<SyncCredentials> Pair(string code, CancellationToken token)
     {
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && !(uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)) ||
-            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/")
-            throw new ArgumentException("Enter the HTTPS address of the Pane sync Worker", nameof(endpoint));
         code = code.Trim();
         if (code.Length != 6 || !code.All(char.IsAsciiDigit))
             throw new ArgumentException(Strings.CloudSync_PairCodeFormat, nameof(code));
-        var origin = uri.GetLeftPart(UriPartial.Authority);
-        var keyId = Guid.NewGuid();
-        var contentKey = RandomNumberGenerator.GetBytes(32);
-        try
-        {
-            var wrapper = await Task.Run(() => SyncCrypto.Wrap(Space, keyId, contentKey, password), token).ConfigureAwait(false);
-            var request = new SyncPairRequest(code, Environment.MachineName, wrapper);
-            using var response = await Send(origin, null, HttpMethod.Post, "/v1/pair",
-                JsonContent.Create(request, SyncJson.Default.SyncPairRequest), token).ConfigureAwait(false);
-            var result = await Read(response, SyncJson.Default.SyncPairResult, token).ConfigureAwait(false);
-            var key = await Task.Run(() => SyncCrypto.Unwrap(result.Space, result.Wrapped, password), token).ConfigureAwait(false);
-            return new(origin, result.Space, result.Id, result.Token, result.Wrapped.KeyId, key);
-        }
-        finally { CryptographicOperations.ZeroMemory(contentKey); }
+        var request = new SyncPairRequest(code, Environment.MachineName);
+        using var response = await Send(Site, null, HttpMethod.Post, "/api/pane/redeem",
+            JsonContent.Create(request, SyncJson.Default.SyncPairRequest), token).ConfigureAwait(false);
+        var result = await Read(response, SyncJson.Default.SyncPairResult, token).ConfigureAwait(false);
+        return new(SyncEndpoint, result.Space, result.Id, result.Token, result.KeyId, result.Key);
     }
 
     internal async Task<SyncPage> Pull(SyncCredentials credentials, long after, long? through, bool snapshot, CancellationToken token)

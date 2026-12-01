@@ -41,35 +41,51 @@ async function issuePairing({ DB: db, PAIRING_SECRET: secretValue }) {
   }
 }
 
+const selectWrappedKey = 'SELECT wrapped_key FROM space WHERE id = ?';
+
+async function checkPairing({ DB: db, PAIRING_SECRET: secretValue }, request) {
+  const { code } = await readJson(request);
+  requireValue(typeof code === 'string' && pairPattern.test(code));
+  const hash = await pairingHash(code, secretValue);
+  const now = Date.now();
+  const [, match, key] = await db.batch([
+    db.prepare(`UPDATE pairing SET failed_attempts = failed_attempts + 1
+      WHERE code_hash <> ? AND consumed_at IS NULL AND expires_at > ? AND failed_attempts < ?`)
+      .bind(hash, now, pairAttempts),
+    db.prepare(`SELECT 1 FROM pairing
+      WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ? AND failed_attempts < ?`)
+      .bind(hash, now, pairAttempts),
+    db.prepare(selectWrappedKey).bind(space),
+  ]);
+  requireValue(match.results.length === 1, 'invalid_pairing_code', 401);
+  requireValue(key.results.length === 1, 'space_not_initialized', 404);
+  return json({ space, wrapped: JSON.parse(key.results[0].wrapped_key) });
+}
+
 async function pair({ DB: db, PAIRING_SECRET: secretValue }, request) {
-  const { code, name, wrapped } = await readJson(request);
-  requireValue(typeof code === 'string' && pairPattern.test(code) && typeof name === 'string' && name.trim());
-  validateWrappedKey(wrapped);
+  const { code, name, expectedCipher } = await readJson(request);
+  requireValue(typeof code === 'string' && pairPattern.test(code)
+    && typeof name === 'string' && name.trim() && typeof expectedCipher === 'string');
   const token = secret();
   const id = crypto.randomUUID();
   const now = Date.now();
   const hash = await pairingHash(code, secretValue);
-  const [, claim, , , key] = await db.batch([
-    db.prepare(`UPDATE pairing SET failed_attempts = failed_attempts + 1
-      WHERE code_hash <> ? AND consumed_at IS NULL AND expires_at > ? AND failed_attempts < ?`)
-      .bind(hash, now, pairAttempts),
+  // The new flow checks the code before unwrapping. Claim it only if that wrapper is still current.
+  const [claim] = await db.batch([
     db.prepare(`UPDATE pairing SET consumed_at = ?
-      WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ? AND failed_attempts < ?`)
-      .bind(now, hash, now, pairAttempts),
+      WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ? AND failed_attempts < ?
+        AND EXISTS (SELECT 1 FROM space WHERE id = ? AND json_extract(wrapped_key, '$.cipher') = ?)`)
+      .bind(now, hash, now, pairAttempts, space, expectedCipher),
     db.prepare(`INSERT INTO device (id, name, token_hash, paired_at)
       SELECT ?, ?, ?, ? WHERE changes() = 1`).bind(id, name, await digest(token), now),
-    db.prepare(`INSERT INTO space (id, wrapped_key)
-      SELECT ?, ? WHERE changes() = 1 ON CONFLICT (id) DO NOTHING`).bind(space, JSON.stringify(wrapped)),
-    db.prepare('SELECT wrapped_key FROM space WHERE id = ?').bind(space),
   ]);
   requireValue(claim.meta.changes === 1, 'invalid_pairing_code', 401);
-  return json({ space, id, token, wrapped: JSON.parse(key.results[0].wrapped_key) });
+  return json({ id, token });
 }
 
 async function publicFetch(request, env) {
   const { pathname, searchParams } = new URL(request.url);
   const { method } = request;
-  if (pathname === '/v1/pair' && method === 'POST') return pair(env, request);
   const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1];
   requireValue(token && tokenPattern.test(token), 'unauthorized', 401);
   const device = await env.DB.prepare('SELECT id FROM device WHERE token_hash = ? AND revoked_at IS NULL')
@@ -88,10 +104,22 @@ async function internalFetch(request, env) {
   const { method } = request;
   const db = env.DB;
   if (pathname === '/v1/pairing' && method === 'POST') return issuePairing(env);
+  if (pathname === '/v1/pairing/check' && method === 'POST') return checkPairing(env, request);
+  if (pathname === '/v1/pairing/redeem' && method === 'POST') return pair(env, request);
   if (pathname === '/v1/key' && method === 'GET') {
-    const row = await db.prepare('SELECT wrapped_key FROM space WHERE id = ?').bind(space).first();
+    const row = await db.prepare(selectWrappedKey).bind(space).first();
     requireValue(row, 'space_not_initialized', 404);
     return json({ space, wrapped: JSON.parse(row.wrapped_key) });
+  }
+  if (pathname === '/v1/key' && method === 'POST') {
+    const { wrapped } = await readJson(request);
+    validateWrappedKey(wrapped);
+    const [, key] = await db.batch([
+      db.prepare('INSERT INTO space (id, wrapped_key) VALUES (?, ?) ON CONFLICT (id) DO NOTHING')
+        .bind(space, JSON.stringify(wrapped)),
+      db.prepare(selectWrappedKey).bind(space),
+    ]);
+    return json({ space, wrapped: JSON.parse(key.results[0].wrapped_key) });
   }
   if (pathname === '/v1/key' && method === 'PUT') {
     const { previous, wrapped } = await readJson(request);

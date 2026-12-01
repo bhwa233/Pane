@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,7 +11,7 @@ public sealed partial class SettingsView
     void RenderCloudSync()
     {
         if (!app.CloudSyncAvailable) return;
-        var site = Button(Strings.CloudSync_OpenSite, "external", () => OpenUrl("https://own.bhwa233.com/pane"));
+        var site = Button(Strings.CloudSync_OpenSite, "external", () => OpenUrl(SyncClient.Site + "/pane"));
         if (app.CloudProfile is { } profile)
         {
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 220 };
@@ -34,21 +33,16 @@ public sealed partial class SettingsView
             return;
         }
 
-        var endpoint = Field("https://pane-sync-production.404174262.workers.dev", 260);
-        endpoint.Text = "https://pane-sync-production.404174262.workers.dev";
         var code = Field(Strings.CloudSync_PairCode, 260);
         var scope = new InputScope();
         scope.Names.Add(new InputScopeName { NameValue = InputScopeNameValue.Number });
         code.InputScope = scope;
-        var password = new PasswordBox { Width = 260, PasswordRevealMode = PasswordRevealMode.Hidden };
         var clipboard = new CheckBox { Content = Strings.CloudSync_Clipboard };
         var result = new TextBlock { Text = app.CloudSyncError, TextWrapping = TextWrapping.Wrap };
         Button? pair = null;
         pair = Button(Strings.CloudSync_Pair, null, () => _ = Pair());
         Group(Strings.CloudSync_Title,
-            [Row(Strings.CloudSync_Worker, null, endpoint),
-                Row(Strings.CloudSync_PairCode, null, code, site),
-                Row(Strings.CloudSync_Password, null, password),
+            [Row(Strings.CloudSync_PairCode, null, code, site),
                 Row(Strings.CloudSync_Clipboard, null, clipboard),
                 Row(Strings.CloudSync_Pair, null, result, pair)], Strings.CloudSync_Merge);
 
@@ -56,19 +50,17 @@ public sealed partial class SettingsView
         {
             Enable(pair!, false);
             result.Text = Strings.CloudSync_Pairing;
-            var entered = password.Password;
-            password.Password = "";
             try
             {
-                await app.PairCloudSync(endpoint.Text.Trim(), code.Text, entered, clipboard.IsChecked == true);
+                await app.PairCloudSync(code.Text, clipboard.IsChecked == true);
                 if (IsLoaded && current.Id == "data") Render();
             }
             catch (Exception error) when (App.SyncError(error))
             {
                 result.Text = error switch
                 {
-                    CryptographicException => Strings.CloudSync_PasswordError,
                     SyncRequestException { Failure.Error: "invalid_pairing_code" } => Strings.CloudSync_PairCodeRejected,
+                    SyncRequestException { Failure.Error: "pane_key_rewrap_required" } => Strings.CloudSync_RewrapRequired,
                     _ => error.Message
                 };
             }

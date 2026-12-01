@@ -40,9 +40,9 @@ public sealed partial class App
         }
     }
 
-    internal async Task PairCloudSync(string endpoint, string code, string password, bool clipboard)
+    internal async Task PairCloudSync(string code, bool clipboard)
     {
-        var credentials = await SyncClient.Pair(endpoint, code, password, cancellation.Token).ConfigureAwait(false);
+        var credentials = await SyncClient.Pair(code, cancellation.Token).ConfigureAwait(false);
         await OnCloudDispatcher(() =>
         {
             var profile = new SyncProfile(credentials, clipboard, true);

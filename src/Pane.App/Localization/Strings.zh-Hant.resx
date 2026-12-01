@@ -2204,9 +2204,6 @@
   <data name="CloudSync_OpenSite" xml:space="preserve">
     <value>開啟 Pane 網頁</value>
   </data>
-  <data name="CloudSync_Worker" xml:space="preserve">
-    <value>同步 Worker 位址</value>
-  </data>
   <data name="CloudSync_PairCode" xml:space="preserve">
     <value>6 位數字配對碼</value>
   </data>
@@ -2215,9 +2212,6 @@
   </data>
   <data name="CloudSync_PairCodeRejected" xml:space="preserve">
     <value>配對碼錯誤或已失效，請核對或在網頁重新產生。</value>
-  </data>
-  <data name="CloudSync_Password" xml:space="preserve">
-    <value>own 管理員密碼</value>
   </data>
   <data name="CloudSync_Pair" xml:space="preserve">
     <value>配對</value>
@@ -2246,8 +2240,8 @@
   <data name="CloudSync_Merge" xml:space="preserve">
     <value>首次配對會合併便箋，並以雲端已有的可同步偏好為準。</value>
   </data>
-  <data name="CloudSync_PasswordError" xml:space="preserve">
-    <value>無法解鎖內容金鑰，請檢查 own 管理員密碼。</value>
+  <data name="CloudSync_RewrapRequired" xml:space="preserve">
+    <value>請在 Pane 網頁的「裝置與金鑰」中更新同步金鑰後重試。</value>
   </data>
   <data name="CloudSync_ImageTooLarge" xml:space="preserve">
     <value>有剪貼簿圖片超出服務請求大小限制，已保留在本機。</value>
