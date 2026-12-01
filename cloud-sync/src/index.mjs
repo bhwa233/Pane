@@ -94,6 +94,10 @@ async function publicFetch(request, env) {
   if (pathname === '/v1/records' && method === 'GET') return readRecords(env.DB, searchParams);
   if (pathname === '/v1/records' && method === 'POST') return writeRecord(env.DB, await readJson(request));
   if (pathname === '/v1/clipboard' && method === 'POST') return writeClipboard(env.DB, device.id, await readJson(request));
+  if (pathname === '/v1/device' && method === 'DELETE') {
+    await env.DB.prepare('UPDATE device SET revoked_at = ? WHERE id = ?').bind(Date.now(), device.id).run();
+    return json({ revoked: true });
+  }
   const image = pathname.match(imagePath);
   if (image && uuid.test(image[1]) && method === 'PUT') return putImage(env, device.id, image[1], image[2], request);
   return json({ error: 'not_found' }, 404);

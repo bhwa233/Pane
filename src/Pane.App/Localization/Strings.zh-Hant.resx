@@ -2249,4 +2249,19 @@
   <data name="CloudSync_TextTooLarge" xml:space="preserve">
     <value>有剪貼簿文字超出雲端記錄大小限制，已保留在本機。</value>
   </data>
+  <data name="CloudSync_Site" xml:space="preserve">
+    <value>站點位址</value>
+  </data>
+  <data name="CloudSync_AddressFormat" xml:space="preserve">
+    <value>同步位址須為 https 位址（本機除錯可用 http://localhost）。</value>
+  </data>
+  <data name="CloudSync_Syncing" xml:space="preserve">
+    <value>正在同步…</value>
+  </data>
+  <data name="CloudSync_SyncedAt" xml:space="preserve">
+    <value>已同步 · {0:g}</value>
+  </data>
+  <data name="CloudSync_RevokeFailed" xml:space="preserve">
+    <value>伺服器端撤銷失敗，請到網站手動撤銷。</value>
+  </data>
 </root>

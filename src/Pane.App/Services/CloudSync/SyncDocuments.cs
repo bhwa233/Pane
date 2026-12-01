@@ -12,6 +12,7 @@ internal sealed record SyncDocumentState
     public Dictionary<string, SyncRecord> Remote { get; init; } = [];
     public Dictionary<string, SyncWrite> Pending { get; init; } = [];
     public SyncReceivedBatch? Received { get; init; }
+    public DateTimeOffset? SyncedAt { get; init; }
 }
 
 internal sealed record SyncReceivedBatch(List<SyncRecord> Records, long Cursor, bool Snapshot);
@@ -38,6 +39,14 @@ internal sealed class SyncDocuments
         state = File.Exists(path)
             ? JsonSerializer.Deserialize(File.ReadAllBytes(path), SyncStateJson.Default.SyncDocumentState) ?? throw new JsonException()
             : new SyncDocumentState();
+    }
+
+    internal DateTimeOffset? SyncedAt => state.SyncedAt;
+
+    internal void MarkSynced(DateTimeOffset time)
+    {
+        state = state with { SyncedAt = time };
+        Persist();
     }
 
     internal void Capture()
@@ -169,7 +178,8 @@ internal sealed class SyncDocuments
             Cursor = batch.Cursor,
             Initialized = true,
             Remote = batch.Snapshot ? [] : new(state.Remote),
-            Pending = new(state.Pending)
+            Pending = new(state.Pending),
+            SyncedAt = state.SyncedAt
         };
         var changed = new Dictionary<string, SyncRecord>();
         foreach (var record in batch.Records)

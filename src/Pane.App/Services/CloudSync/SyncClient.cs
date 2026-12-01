@@ -15,20 +15,33 @@ internal sealed class SyncRequestException(HttpStatusCode status, SyncFailure fa
 
 internal sealed class SyncClient
 {
-    internal const string Site = "https://own.bhwa233.com";
-    const string SyncEndpoint = "https://pane-sync-production.404174262.workers.dev";
+    internal const string DefaultSite = "https://own.bhwa233.com";
     static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false });
 
-    internal static async Task<SyncCredentials> Pair(string code, CancellationToken token)
+    // Device tokens travel as bearer credentials, so plain HTTP is only accepted for local testing.
+    internal static string Address(string? value)
+    {
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) ||
+            !(uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+            throw new ArgumentException(Strings.CloudSync_AddressFormat, nameof(value));
+        return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+    }
+
+    internal static async Task<SyncCredentials> Pair(string site, string code, CancellationToken token)
     {
         code = code.Trim();
         if (code.Length != 6 || !code.All(char.IsAsciiDigit))
             throw new ArgumentException(Strings.CloudSync_PairCodeFormat, nameof(code));
         var request = new SyncPairRequest(code, Environment.MachineName);
-        using var response = await Send(Site, null, HttpMethod.Post, "/api/pane/redeem",
+        using var response = await Send(site, null, HttpMethod.Post, "/api/pane/redeem",
             JsonContent.Create(request, SyncJson.Default.SyncPairRequest), token).ConfigureAwait(false);
         var result = await Read(response, SyncJson.Default.SyncPairResult, token).ConfigureAwait(false);
-        return new(SyncEndpoint, result.Space, result.Id, result.Token, result.KeyId, result.Key);
+        return new(Address(result.Endpoint), result.Space, result.Id, result.Token, result.KeyId, result.Key);
+    }
+
+    internal async Task Revoke(SyncCredentials credentials, CancellationToken token)
+    {
+        using var response = await Send(credentials.Endpoint, credentials.Token, HttpMethod.Delete, "/v1/device", null, token).ConfigureAwait(false);
     }
 
     internal async Task<SyncPage> Pull(SyncCredentials credentials, long after, long? through, bool snapshot, CancellationToken token)

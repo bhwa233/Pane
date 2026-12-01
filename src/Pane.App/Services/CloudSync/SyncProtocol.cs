@@ -3,9 +3,13 @@ using System.Text.Json.Serialization;
 namespace Pane.Services.CloudSync;
 
 internal sealed record SyncPairRequest(string Code, string Name);
-internal sealed record SyncPairResult(string Space, Guid Id, string Token, Guid KeyId, byte[] Key);
+internal sealed record SyncPairResult(string Space, Guid Id, string Token, Guid KeyId, byte[] Key, string Endpoint);
 internal sealed record SyncCredentials(string Endpoint, string Space, Guid DeviceId, string Token, Guid KeyId, byte[] Key);
-internal sealed record SyncProfile(SyncCredentials Credentials, bool UploadClipboard, bool UploadImages);
+internal sealed record SyncProfile(SyncCredentials Credentials, bool UploadClipboard, bool UploadImages)
+{
+    // Profiles paired before the site became configurable were redeemed at the built-in site.
+    public string Site { get; init; } = SyncClient.DefaultSite;
+}
 internal sealed record SyncWrite(Guid Id, string Kind, string Entity, string Field, long Base, byte[]? Cipher)
 {
     public bool Delete => Cipher is null;

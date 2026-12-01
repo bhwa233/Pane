@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.UI.Dispatching;
@@ -17,10 +18,13 @@ public sealed partial class App
     SyncClipboard? syncClipboard;
     DispatcherQueueTimer? syncTimer;
     CancellationTokenSource? syncing;
+    Task? syncRun;
     bool syncRequested;
     internal SyncProfile? CloudProfile { get; private set; }
     internal string? CloudSyncError { get; private set; }
     internal bool CloudSyncAvailable => syncSecrets != null;
+    internal bool CloudSyncing => syncing != null;
+    internal DateTimeOffset? CloudSyncedAt => syncDocuments?.SyncedAt;
     internal event Action? CloudSyncChanged;
 
     string SyncDirectory => Path.Combine(Store.DirectoryPath, "cloud-sync");
@@ -40,12 +44,13 @@ public sealed partial class App
         }
     }
 
-    internal async Task PairCloudSync(string code, bool clipboard)
+    internal async Task PairCloudSync(string site, string code, bool clipboard)
     {
-        var credentials = await SyncClient.Pair(code, cancellation.Token).ConfigureAwait(false);
+        site = SyncClient.Address(site);
+        var credentials = await SyncClient.Pair(site, code, cancellation.Token).ConfigureAwait(false);
         await OnCloudDispatcher(() =>
         {
-            var profile = new SyncProfile(credentials, clipboard, true);
+            var profile = new SyncProfile(credentials, clipboard, true) { Site = site };
             SaveCloudProfile(profile);
             AttachCloudSync(profile);
         }, cancellation.Token).ConfigureAwait(false);
@@ -82,13 +87,26 @@ public sealed partial class App
         CloudSyncChanged?.Invoke();
     }
 
-    internal void DisconnectCloudSync()
+    internal async Task DisconnectCloudSync()
     {
+        var credentials = CloudProfile!.Credentials;
+        var running = syncRun;
         syncSecrets!.Write(SyncProfileFile, null);
         StopCloudSync();
         CloudProfile = null;
         CloudSyncError = null;
         CloudSyncChanged?.Invoke();
+        // The cancelled run may still be writing its queue files. Let it finish before deleting them.
+        if (running != null) await running;
+        string? warning = null;
+        try { await syncClient.Revoke(credentials, cancellation.Token); }
+        catch (SyncRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized) { } // Already revoked on the site.
+        catch (Exception error) when (SyncError(error)) { warning = Strings.CloudSync_RevokeFailed; }
+        // Re-pairing creates a new device with a fresh snapshot, so this pairing's state is no longer used.
+        File.Delete(Path.Combine(SyncDirectory, credentials.DeviceId + ".json"));
+        var clipboard = Path.Combine(SyncDirectory, credentials.DeviceId.ToString());
+        if (Directory.Exists(clipboard)) Directory.Delete(clipboard, true);
+        UpdateCloudStatus(warning);
     }
 
     void SaveCloudProfile(SyncProfile profile) =>
@@ -118,7 +136,8 @@ public sealed partial class App
             syncRequested = true;
             return;
         }
-        _ = RunCloudSync(syncDocuments, syncClipboard!, CloudProfile.Credentials);
+        syncRun = RunCloudSync(syncDocuments, syncClipboard!, CloudProfile.Credentials);
+        CloudSyncChanged?.Invoke();
     }
 
     async Task RunCloudSync(SyncDocuments documents, SyncClipboard clipboard, SyncCredentials credentials)
@@ -132,7 +151,11 @@ public sealed partial class App
             var skipped = await clipboard.Synchronize(syncClient, credentials, run.Token).ConfigureAwait(false);
             if (skipped != null)
                 await OnCloudDispatcher(() => UpdateClipboardStatus(skipped), run.Token).ConfigureAwait(false);
-            await OnCloudDispatcher(() => UpdateCloudStatus(null), run.Token).ConfigureAwait(false);
+            await OnCloudDispatcher(() =>
+            {
+                documents.MarkSynced(DateTimeOffset.Now);
+                UpdateCloudStatus(null);
+            }, run.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { }
         catch (Exception error) when (SyncError(error))
@@ -150,6 +173,8 @@ public sealed partial class App
                 run.Dispose();
                 if (syncing != run) return;
                 syncing = null;
+                syncRun = null;
+                CloudSyncChanged?.Invoke();
                 if (syncRequested)
                 {
                     syncRequested = false;
@@ -199,6 +224,7 @@ public sealed partial class App
         syncTimer = null;
         syncing?.Cancel();
         syncing = null;
+        syncRun = null;
         syncRequested = false;
         Store.Changed -= CloudLocalChanged;
         if (notes != null) notes.Changed -= CloudLocalChanged;
