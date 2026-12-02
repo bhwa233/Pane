@@ -32,7 +32,7 @@ target_include_directories(ScreenCapture PRIVATE "${CAPTURE}" "${PANE_CAPTURE_AT
 target_link_directories(ScreenCapture PRIVATE "${PANE_CAPTURE_ATL}/lib/x64")
 set_source_files_properties("${CAPTURE}/Res/Resource.rc" PROPERTIES INCLUDE_DIRECTORIES "${CAPTURE}/Res")
 target_compile_definitions(ScreenCapture PRIVATE QUIRC_MAX_REGIONS=65534)
-target_link_libraries(ScreenCapture PRIVATE PaneCaptureLing comctl32 imm32 version mf mfreadwrite mfplat mfuuid ntdll userenv)
+target_link_libraries(ScreenCapture PRIVATE PaneCaptureLing comctl32 imm32 version mf mfreadwrite mfplat mfuuid ntdll oleacc userenv)
 target_link_options(ScreenCapture PRIVATE /MANIFEST:EMBED "/MANIFESTINPUT:${CMAKE_CURRENT_LIST_DIR}/per-monitor.manifest")
 
 option(PANE_BUILD_OCR "Build the optional OCR development target" OFF)
