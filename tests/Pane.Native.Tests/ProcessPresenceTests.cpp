@@ -4,10 +4,10 @@
 #include "../../src/Pane.Native/ProcessPresence.h"
 const wchar_t* fixture=L"other.exe";NTSTATUS failure=0;bool malformed=false;int calls=0;
 NTSTATUS NTAPI fakeQuery(SYSTEM_INFORMATION_CLASS kind,PVOID data,ULONG size,PULONG needed){
- calls++;if(kind!=SystemBasicProcessInformation)return -1;if(failure)return failure;
- const size_t length=wcslen(fixture)*sizeof(wchar_t);*needed=static_cast<ULONG>(sizeof(SYSTEM_BASICPROCESS_INFORMATION)+length);
+ calls++;if(kind!=static_cast<SYSTEM_INFORMATION_CLASS>(252))return -1;if(failure)return failure;
+ const size_t length=wcslen(fixture)*sizeof(wchar_t);*needed=static_cast<ULONG>(sizeof(PaneBasicProcessInformation)+length);
  if(size<*needed)return static_cast<NTSTATUS>(0xC0000004L);
- auto row=static_cast<SYSTEM_BASICPROCESS_INFORMATION*>(data);*row={};row->ImageName.Length=static_cast<USHORT>(length);row->ImageName.Buffer=reinterpret_cast<PWSTR>(row+1);memcpy(row->ImageName.Buffer,fixture,length);
+ auto row=static_cast<PaneBasicProcessInformation*>(data);*row={};row->ImageName.Length=static_cast<USHORT>(length);row->ImageName.Buffer=reinterpret_cast<PWSTR>(row+1);memcpy(row->ImageName.Buffer,fixture,length);
  if(malformed)row->ImageName.Buffer=reinterpret_cast<PWSTR>(1);return 0;
 }
 int checks=0;

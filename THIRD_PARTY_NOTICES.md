@@ -54,6 +54,30 @@ two data/art components above. It does not bundle Everything, an Edge browser
 runtime, or another ChatGPT client. The authentication implementation follows
 the public protocol; no copied third-party client implementation was identified.
 
+### Rust + GPUI Kit runtime payload (`src/Pane.Rust`)
+
+The Windows x64 Rust distribution uses the native `spark233.exe` and `Pane.Native.dll` (MSVC runtime as listed above). Direct runtime dependencies in `src/Pane.Rust/Cargo.toml` are listed below.
+
+| Component | Version | License and source |
+| --- | --- | --- |
+| GPUI Kit (`gpui-kit`, `gpui-component`, `gpui-kit-assets`) | 0.12.0 | Apache-2.0; [longbridge/gpui-kit](https://github.com/longbridge/gpui-kit/tree/v0.12.0) |
+| GPUI (`gpui-pre`, `gpui-platform`) | 0.3.15 | Apache-2.0; [Zed Industries / GPUI](https://github.com/zed-industries/zed) |
+| SQLite (`rusqlite`, bundled SQLite) | 0.43 | MIT (`rusqlite`) + Public Domain (SQLite) |
+| Cryptography (`ring`, `sha2`) | `ring` 0.17, `sha2` 0.11 | Apache-2.0 / ISC / OpenSSL (`ring`), MIT / Apache-2.0 (`sha2`) |
+| Windows bindings (`windows`, `windows-sys`) | 0.62 / 0.61 | MIT / Apache-2.0; [microsoft/windows-rs](https://github.com/microsoft/windows-rs) |
+| Compression & imaging (`image`, `flate2`) | 0.25 / 1.1 | MIT / Apache-2.0 |
+| WGestures XML settings parser (`roxmltree`) | 0.21.2 | MIT / Apache-2.0; [RazrFalcon/roxmltree](https://github.com/RazrFalcon/roxmltree) |
+| Serialization, HTTP/URL, async & utilities (`serde`, `serde_json`, `chrono`, `regex`, `url`, `uuid`, `semver`, `base64`, `libloading`, `async-channel`, `async-process`, `futures-lite`, `tempfile`, `raw-window-handle`) | Locked in `src/Pane.Rust/Cargo.lock` | MIT / Apache-2.0 / ISC |
+
+The Rust packages include the `NativeCapture/` notices listed above and the
+ImageReader runtime notices in `NativeOcr/legal/`. The
+`TrafficService/Pane.TrafficService-x64-preview.zip` archive retains the
+sidecar's dependency lockfiles and NuGet notices in `Dependencies/`, along
+with its Galaxy Tools license. [Traffic component sources](src/Pane.Traffic/README.md)
+
+`DictionaryData/Pane-ECDICT-v1.zip` includes the derived ECDICT SQLite
+database, its MIT license and its source provenance. [ECDICT source revision](https://github.com/skywind3000/ECDICT/tree/ab22ad36302cafc6349a050e2b60894855208055)
+
 ## License compatibility status
 
 ### Search engine marks

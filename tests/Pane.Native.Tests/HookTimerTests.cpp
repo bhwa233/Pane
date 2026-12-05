@@ -29,7 +29,7 @@ int main(){HANDLE signal=CreateEventW(nullptr,FALSE,FALSE,nullptr);try{
     input(WM_RBUTTONUP);check(captureTimer==0,"right up stops timer");while(PanePoll(&e)){}ResetEvent(signal);
     pump(40);check(WaitForSingleObject(signal,0)==WAIT_TIMEOUT,"idle after release quiet");
     PaneSuperPolicy(4,40);input(WM_XBUTTONDOWN,0,0,XBUTTON1<<16);check(captureTimer!=0,"side down starts timer");
-    check(PanePoll(&e)&&e.kind==pane::Begin,"side begin");pump(65);check(PanePoll(&e)&&e.kind==pane::Super,"side hold fires");
+    check(!PanePoll(&e),"panel-only hold has no gesture begin");pump(65);check(PanePoll(&e)&&e.kind==pane::Super,"side hold fires");
     input(WM_XBUTTONUP,0,0,XBUTTON1<<16);check(captureTimer==0,"side up stops timer");while(PanePoll(&e)){}
     input(WM_RBUTTONDOWN);while(PanePoll(&e)){}PaneCancelCapture();pump(1);check(PanePoll(&e)&&e.kind==pane::Cancel,"cancel message wakes without waiting for timer");
     input(WM_RBUTTONUP);check(captureTimer==0,"cancelled release stops timer");while(PanePoll(&e)){}

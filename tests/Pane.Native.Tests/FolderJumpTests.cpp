@@ -1,9 +1,12 @@
 #include "../../src/Pane.Native/FolderJump.cpp"
+#include <commctrl.h>
 #include <commdlg.h>
 #include <fstream>
 #include <iostream>
 #include <atomic>
 #include <filesystem>
+
+#pragma comment(lib,"comctl32.lib")
 
 namespace {
 int assertions=0,failures=0;
@@ -82,10 +85,13 @@ struct Events : IFileDialogEvents {
 };
 void RealDialog(int kind,const std::wstring& start,const std::wstring& target){
     bool legacy=kind==1;
+    bool browse=kind==6||kind==7,search=kind>=8,confirm=kind==8;
+    bool save=kind==3||kind==4||kind==10||kind==11,keepSaveName=kind==11;
     logFile<<"DIALOG kind="<<kind<<std::endl;
     fileOk=0;overwrite=0;HRESULT shown=E_ABORT;
     auto sentinel=std::filesystem::path(target)/L"原文件名.txt";
-    if(kind==3||kind==4){std::ofstream file(sentinel);file<<"unchanged fixture";}
+    if(save||search){std::ofstream file(sentinel);file<<"unchanged fixture";}
+    std::wstring acceptedPath;
     {std::lock_guard<std::mutex> lock(folderMutex);observed.clear();}
     DWORD mainThread=GetCurrentThreadId();bool found=false,jumped=false,restored=false,navigated=false,background=false,foreground=false;
     std::thread driver([&]{
@@ -101,20 +107,21 @@ void RealDialog(int kind,const std::wstring& start,const std::wstring& target){
             char type[128]{};GetClassNameA(w,type,128);logFile<<std::string(depth*2,' ')<<type<<" id="<<GetDlgCtrlID(w)<<" visible="<<IsWindowVisible(w)<<std::endl;return TRUE;
         },0);
         auto edit=Filename(dialog);found=edit!=nullptr;DWORD_PTR result=0;
-        if(kind>=6){jumped=PaneFolderJumpTo(dialog,target.c_str())==1;logFile<<"browse recognized="<<found<<" jumped="<<jumped<<std::endl;PostMessageW(dialog,WM_COMMAND,IDCANCEL,0);return;}
+        if(browse){jumped=PaneFolderJumpTo(dialog,target.c_str())==1;logFile<<"browse recognized="<<found<<" jumped="<<jumped<<std::endl;PostMessageW(dialog,WM_COMMAND,IDCANCEL,0);return;}
         if(!found){PostMessageW(dialog,WM_CLOSE,0,0);return;}
-        Send(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"原文件名.txt"),result);
+        Send(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(search?L"previous.txt":L"原文件名.txt"),result);
         // 模拟菜单已经拿走前台，仍然只在隐藏桌面创建和激活测试窗口。
         HWND other=CreateWindowExW(0,L"STATIC",L"fixture",WS_OVERLAPPEDWINDOW|WS_VISIBLE,0,0,100,100,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
         SetForegroundWindow(other);background=GetForegroundWindow()!=dialog;
-        jumped=PaneFolderJumpTo(dialog,target.c_str())==1;
-        wchar_t text[256]{};Send(edit,WM_GETTEXT,256,reinterpret_cast<LPARAM>(text),result);restored=std::wstring(text)==L"原文件名.txt";
+        jumped=search?PaneDialogNavigate(dialog,target.c_str(),keepSaveName?nullptr:sentinel.filename().c_str(),confirm,nullptr)==1
+                     :PaneFolderJumpTo(dialog,target.c_str())==1;
+        wchar_t text[256]{};Send(edit,WM_GETTEXT,256,reinterpret_cast<LPARAM>(text),result);restored=std::wstring(text)==(keepSaveName?L"previous.txt":L"原文件名.txt");
         foreground=GetForegroundWindow()==dialog;
         if(legacy){wchar_t path[32768]{};Send(dialog,CDM_GETFOLDERPATH,32768,reinterpret_cast<LPARAM>(path),result);navigated=Key(path)==Key(target);logFile<<"legacy path result="<<result<<" length="<<wcslen(path)<<" matchesStart="<<(Key(path)==Key(start))<<std::endl;}
         else{std::lock_guard<std::mutex> lock(folderMutex);navigated=Key(observed)==Key(target);}
-        DestroyWindow(other);PostMessageW(dialog,WM_CLOSE,0,0);
+        DestroyWindow(other);if((!confirm||!jumped)&&IsWindow(dialog))PostMessageW(dialog,WM_CLOSE,0,0);
     });
-    if(kind>=6){
+    if(browse){
         BROWSEINFOW info{};info.ulFlags=BIF_RETURNONLYFSDIRS|(kind==6?BIF_NEWDIALOGSTYLE|BIF_EDITBOX:0);
         PIDLIST_ABSOLUTE root=nullptr;SHParseDisplayName(start.c_str(),nullptr,&root,0,nullptr);info.pidlRoot=root;
         info.lpfn=[](HWND window,UINT message,LPARAM,LPARAM)->int{
@@ -125,17 +132,25 @@ void RealDialog(int kind,const std::wstring& start,const std::wstring& target){
     }else if(legacy){
         wchar_t file[1024]{};OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.lpstrFile=file;ofn.nMaxFile=1024;ofn.lpstrInitialDir=start.c_str();ofn.lpstrFilter=L"All\0*.*\0\0";ofn.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_DONTADDTORECENT|OFN_ENABLEHOOK;ofn.lpfnHook=[](HWND,UINT,WPARAM,LPARAM)->UINT_PTR{return 0;};GetOpenFileNameW(&ofn);
     }else{
-        ComPtr<IFileDialog> dialog;Check(SUCCEEDED(CoCreateInstance(kind==3||kind==4?CLSID_FileSaveDialog:CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dialog))),"create common item dialog");
-        if(dialog){ComPtr<IShellItem> folder;SHCreateItemFromParsingName(start.c_str(),nullptr,IID_PPV_ARGS(&folder));dialog->SetFolder(folder.Get());dialog->SetOptions(FOS_DONTADDTORECENT|FOS_NOCHANGEDIR|FOS_FORCEFILESYSTEM|(kind==5?FOS_PICKFOLDERS:0)|((kind==3||kind==4)?FOS_OVERWRITEPROMPT:0));COMDLG_FILTERSPEC filters[]={ {L"All",L"*.*"} };if(kind==0||kind==3)dialog->SetFileTypes(1,filters);
+        ComPtr<IFileDialog> dialog;Check(SUCCEEDED(CoCreateInstance(save?CLSID_FileSaveDialog:CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&dialog))),"create common item dialog");
+        if(dialog){ComPtr<IShellItem> folder;SHCreateItemFromParsingName(start.c_str(),nullptr,IID_PPV_ARGS(&folder));dialog->SetFolder(folder.Get());dialog->SetOptions(FOS_DONTADDTORECENT|FOS_NOCHANGEDIR|FOS_FORCEFILESYSTEM|(kind==5?FOS_PICKFOLDERS:0)|(save?FOS_OVERWRITEPROMPT:0));COMDLG_FILTERSPEC filters[]={ {L"All",L"*.*"} };if(kind==0||kind==3)dialog->SetFileTypes(1,filters);
             auto events=new Events;DWORD cookie=0;dialog->Advise(events,&cookie);events->Release();shown=dialog->Show(nullptr);dialog->Unadvise(cookie);
+            if(confirm&&SUCCEEDED(shown)){
+                ComPtr<IShellItem> result;PWSTR path=nullptr;
+                if(SUCCEEDED(dialog->GetResult(&result))&&SUCCEEDED(result->GetDisplayName(SIGDN_FILESYSPATH,&path))){acceptedPath=path;CoTaskMemFree(path);}
+            }
             // 模拟调用方保存：一旦错误提交，留下新文件并令验收失败，不以回调拦截掩盖误保存。
-            if(SUCCEEDED(shown)&&(kind==3||kind==4)){std::ofstream file(std::filesystem::path(target)/L"unexpected-save.txt");file<<"unexpected";}}
+            if(SUCCEEDED(shown)&&save){std::ofstream file(std::filesystem::path(target)/L"unexpected-save.txt");file<<"unexpected";}}
     }
     driver.join();
-    if(kind>=6){Check(!found&&!jumped,"real legacy folder browser not taken over");return;}
-    Check(found,"real filename recognized");Check(background,"dialog not foreground before jump");Check(jumped,"jump returns success");Check(navigated,"real folder navigated");Check(restored,"filename restored");
-    if(!legacy){Check(fileOk==0,"navigation did not submit selection");Check(overwrite==0,"navigation did not request overwrite");Check(shown==HRESULT_FROM_WIN32(ERROR_CANCELLED),"dialog remained open until fixture cancelled");}
-    if(kind==3||kind==4){
+    if(browse){Check(!found&&!jumped,"real legacy folder browser not taken over");return;}
+    Check(found,"real filename recognized");Check(background,"dialog not foreground before jump");Check(jumped,"jump returns success");Check(navigated,"real folder navigated");
+    if(confirm){Check(SUCCEEDED(shown)&&fileOk==1&&Key(acceptedPath)==Key(sentinel.wstring()),"open accepts the exact search result");}
+    else{
+        Check(restored,search&&!keepSaveName?"search fills the filename":"filename preserved");
+        if(!legacy){Check(fileOk==0,"navigation did not submit selection");Check(overwrite==0,"navigation did not request overwrite");Check(shown==HRESULT_FROM_WIN32(ERROR_CANCELLED),"dialog remained open until fixture cancelled");}
+    }
+    if(save||search){
         std::ifstream file(sentinel);std::string contents;std::getline(file,contents);file.close();
         Check(contents=="unchanged fixture","existing filename not overwritten");
         Check(std::distance(std::filesystem::directory_iterator(target),std::filesystem::directory_iterator{})==1,"save navigation created no files");
@@ -237,6 +252,8 @@ void AutomaticDialog(int mode,const std::wstring& start,const std::wstring& targ
 }
 unsigned long long Cpu(){FILETIME creation{},exit{},kernel{},user{};GetProcessTimes(GetCurrentProcess(),&creation,&exit,&kernel,&user);return (static_cast<unsigned long long>(kernel.dwHighDateTime)<<32)+kernel.dwLowDateTime+(static_cast<unsigned long long>(user.dwHighDateTime)<<32)+user.dwLowDateTime;}
 void DelayedRecognition(const std::wstring& root){
+    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES};
+    Check(InitCommonControlsEx(&controls)!=FALSE,"fixture initializes list view controls");
     WNDCLASSW wc{};wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"SHELLDLL_DefView";
     RegisterClassW(&wc);
     auto log=root+L"\\recognition.log";SetEnvironmentVariableW(L"PANE_FOLDER_JUMP_LOG",log.c_str());
@@ -264,6 +281,13 @@ void DelayedRecognition(const std::wstring& root){
             auto edit=CreateWindowExW(0,L"Edit",L"",WS_CHILD|WS_VISIBLE,0,90,100,20,window,reinterpret_cast<HMENU>(0x480),wc.hInstance,nullptr);
             Check(shell&&accept&&edit,"fixture creates delayed child controls");
             pump(150);
+            if(mode==1){
+                Check(service.keys.dialog==window&&service.pending==window&&service.timer&&autoRequests==requests,
+                      "automatic jump waits for the list view after recognizing the filename");
+                auto list=CreateWindowExW(0,WC_LISTVIEWW,L"",WS_CHILD|WS_VISIBLE,0,0,50,50,shell,nullptr,wc.hInstance,nullptr);
+                Check(list!=nullptr,"fixture creates the delayed file list");
+                pump(150);
+            }
             bool recognized=mode==0||mode==1||mode==5;
             Check((service.keys.dialog==window)==recognized,"only active bounded wait recognizes delayed controls");
             if(recognized)Check(service.keys.direct&&service.keys.menu,"delayed recognition really registers both hotkeys");
@@ -321,7 +345,7 @@ int wmain(int argc,wchar_t** argv){
     logFile.open(argv[1]);Apartment apartment;Policy();
     wchar_t temp[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);auto root=std::wstring(temp)+L"Pane038-"+std::to_wstring(GetCurrentProcessId());auto target=root+L"\\目标目录";
     CreateDirectoryW(root.c_str(),nullptr);CreateDirectoryW(target.c_str(),nullptr);
-    for(int kind=0;kind<8;kind++)RealDialog(kind,root,target);
+    for(int kind=0;kind<12;kind++)RealDialog(kind,root,target);
     Check(!PaneFolderJumpTo(nullptr,target.c_str()),"closed dialog ignored");
     Lifecycle();for(int mode=0;mode<8;mode++)AutomaticDialog(mode,root,target);DelayedRecognition(root);Conflict(root);Idle();RemoveDirectoryW(target.c_str());RemoveDirectoryW(root.c_str());
     logFile<<"assertions="<<assertions<<" failures="<<failures<<std::endl;return failures?1:0;

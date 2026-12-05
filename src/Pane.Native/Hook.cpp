@@ -182,6 +182,21 @@ API void PanePressPolicyBegin(int enabled,int timeout,int fullscreen,int paused,
 API void PanePressPolicyRule(const wchar_t* path,const wchar_t* windowClass,int disabled,int super){
  if(preparingPressPolicy)preparingPressPolicy->rules.push_back({normalizeProgramPath(path?path:L""),windowClass?windowClass:L"",windowClass!=nullptr,disabled!=0,super!=0});
 }
+API void PanePressPolicyProgram(const wchar_t* selector,const wchar_t* windowClass,int disabled,int byName){
+ if(preparingPressPolicy)preparingPressPolicy->rules.push_back({byName?std::wstring(selector):normalizeProgramPath(selector),windowClass?windowClass:L"",windowClass!=nullptr,disabled!=0,false,byName!=0});
+}
+API intptr_t PanePressPolicyGestureRule(HWND window,uint32_t pid){
+ auto policy=pressPolicy.read();
+ if(!policy||!window)return -1;
+ DWORD currentPid=0;GetWindowThreadProcessId(window,&currentPid);
+ if(!currentPid||currentPid!=pid)return -1;
+ PolicyGeometry target{};target.window=window;target.pid=pid;
+ auto matches=matchPressRules(*policy,pressIdentity(target,true));
+ return matches.gesture?matches.gesture-policy->rules.data():-1;
+}
+API void PanePressPolicyExcludeProcess(const wchar_t* name,int super){
+ if(preparingPressPolicy&&name&&*name)preparingPressPolicy->rules.push_back({name,L"",false,true,super!=0,true});
+}
 API void PanePressPolicyCommit(){
  if(preparingPressPolicy)pressPolicy.publish(std::move(preparingPressPolicy));
 }

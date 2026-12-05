@@ -29,7 +29,7 @@ struct Capture {
   if(!active){
    if(i.kind!=Down||blocked||(!(enabled&i.button)&&i.button!=superButton))return {};
    active=i.button;sx=i.x;sy=i.y;wheelRemainder=0;started=lastMove=i.time;moved=modified=cancelled=panel=false;gestureEnabled=(enabled&i.button)!=0;
-   return {true,Begin,active};
+   return {true,gestureEnabled?Begin:None,active};
   }
   if(i.kind==Up&&i.button==active){
    int button=active;active=0;
@@ -40,7 +40,7 @@ struct Capture {
   }
   if(i.kind==Tick){
    if(!cancelled&&!panel&&active==superButton&&!moved&&!modified&&i.time-started>=hold){panel=true;return {false,Super,active};}
-   if(!cancelled&&!panel&&timeout>0&&i.time-lastMove>=static_cast<unsigned>(timeout)){cancelled=true;return {false,Cancel,0};}
+   if(gestureEnabled&&!cancelled&&!panel&&timeout>0&&i.time-lastMove>=static_cast<unsigned>(timeout)){cancelled=true;return {false,Cancel,0};}
    return {};
   }
   if(i.kind==Move){
@@ -52,7 +52,7 @@ struct Capture {
    if(cancelled||panel)return {};
    return {false,Point,0};
   }
-  if(i.kind==Wheel||(i.kind==Down&&i.button!=active)){
+  if(gestureEnabled&&(i.kind==Wheel||(i.kind==Down&&i.button!=active))){
    int repeats=1;
    if(i.kind==Wheel){
     if(!i.wheel)return {true,None,0};

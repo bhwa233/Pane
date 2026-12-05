@@ -133,7 +133,7 @@ if ($BuildOcr) {
 & $cmake --build $build --parallel 4
 if ($LASTEXITCODE) { throw 'Native capture build failed.' }
 $publish = if ($StageDirectory) { [IO.Path]::GetFullPath($StageDirectory) } else { Join-Path $work 'NativeCapture' }
-New-Item -ItemType Directory -Path $publish | Out-Null
+New-Item -ItemType Directory -Path $publish -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $build 'ScreenCapture.exe') -Destination $publish
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE.galaxy-tools.txt') -Destination $publish
 Copy-Item -LiteralPath (Join-Path $sources 'ScreenCapture/LICENSE') -Destination (Join-Path $publish 'LICENSE.ScreenCapture.txt')

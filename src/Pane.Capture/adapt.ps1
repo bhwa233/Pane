@@ -597,6 +597,8 @@ void WinPin::pin()
         } catch (...) {
             if (hostPinOwner) { CloseHandle(hostPinOwner); hostPinOwner = nullptr; }
             Spark233Session::trace("pin-publish-failed");
+            const auto detail = winrt::to_string(winrt::to_message());
+            Spark233Session::trace(detail.c_str());
             MessageBoxW(hwnd, L"Cannot hand this editable pin to the desktop. The editor and annotations have been retained.", L"Pane", MB_OK | MB_ICONERROR);
         }
         return;
@@ -615,6 +617,7 @@ void WinPin::onDown(POINT pos, BOOL isRight)
 # Persist the original bitmap plus the existing editable History objects before
 # handing a read-only pin to the host. No upstream shape is flattened or replaced.
 Copy-Item (Join-Path $PSScriptRoot 'PinDocument.h') (Join-Path $capture 'PinDocument.h')
+Edit-Exact (Join-Path $capture 'Shape/ShapeBase.h') 'bool isUndo;' 'bool isUndo{ false };'
 foreach ($shapeName in @('ShapeRect', 'ShapeEllipse', 'ShapeArrow', 'ShapeLine', 'ShapeNumber', 'ShapeText', 'ShapeMosaic', 'ShapeEraser')) {
     $shapeHeader = Join-Path $capture "Shape/$shapeName.h"
     $shapeAnchor = "class $shapeName : public ShapeBase`r`n{"
@@ -662,6 +665,13 @@ if ($pixelsStart -lt 0 -or -not $pinText.Substring($pixelsStart).Contains('if (!
 foreach ($signature in @('void WinPin::onDown(POINT pos, BOOL isRight)', 'void WinPin::onMove(POINT pos)', 'void WinPin::onUp(POINT pos, BOOL isRight)', 'void WinPin::onKey(UINT key)')) {
     Edit-Exact $pinWindow ($signature + "`r`n{") ($signature + "`r`n{`r`n    if (hostPinPending) return;")
 }
+Edit-Exact $pinWindow "void WinPin::onMove(POINT pos)`r`n{`r`n    if (hostPinPending) return;" @'
+void WinPin::onMove(POINT pos)
+{
+    if (hostPinPending) return;
+    // Ling sends this sentinel on WM_MOUSELEAVE. It must not change a drag's geometry.
+    if (isMouseDown && pos.x == INT_MAX && pos.y == INT_MAX) return;
+'@
 Edit-Exact $pinWindow "if (ctrl && key == 'Z')" @'
 if (ctrl && key == 'P' && Spark233Session::enabled() &&
         Spark233Session::argument(L"--spark233-pin-host") == L"true" &&

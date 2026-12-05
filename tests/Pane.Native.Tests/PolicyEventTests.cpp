@@ -20,8 +20,8 @@ int main(){try{
  raw(WM_RBUTTONDOWN);raw(WM_MOUSEWHEEL,0,0,120u<<16);PanePoll(&e);check(PanePoll(&e)&&e.kind==pane::Modifier&&e.value==1,"wheel through event policy");reset();
  for(auto message:{WM_LBUTTONDOWN,WM_MBUTTONDOWN}){publish();raw(WM_RBUTTONDOWN);raw(message);PanePoll(&e);check(PanePoll(&e)&&e.kind==pane::Modifier,"button modifier through event policy");reset();}
  publish();raw(WM_RBUTTONDOWN);raw(WM_MOUSEMOVE,80,0);PanePoll(&e);check(PanePoll(&e)&&e.kind==pane::Point,"gesture movement through event policy");raw(WM_RBUTTONUP,80,0);reset();
- PaneSuperPolicy(4,30);publish();raw(WM_XBUTTONDOWN,0,0,XBUTTON1<<16);pump(60);PanePoll(&e);check(PanePoll(&e)&&e.kind==pane::Super,"long hold through event policy");raw(WM_XBUTTONUP,0,0,XBUTTON1<<16);reset();
- publish();raw(WM_XBUTTONDOWN,0,0,XBUTTON1<<16);raw(WM_XBUTTONUP,0,0,XBUTTON1<<16);PanePoll(&e);check(PanePoll(&e)&&e.kind==pane::Replay,"short side through event policy");reset();
+ PaneSuperPolicy(4,30);publish();raw(WM_XBUTTONDOWN,0,0,XBUTTON1<<16);pump(60);check(PanePoll(&e)&&e.kind==pane::Super,"long hold through event policy");raw(WM_XBUTTONUP,0,0,XBUTTON1<<16);reset();
+ publish();raw(WM_XBUTTONDOWN,0,0,XBUTTON1<<16);raw(WM_XBUTTONUP,0,0,XBUTTON1<<16);check(PanePoll(&e)&&e.kind==pane::Replay,"short side through event policy");reset();
  publish();auto stable=policyRevision.load();windowEvent(nullptr,EVENT_OBJECT_LOCATIONCHANGE,fixture.window,OBJID_CARET,0,0,0);check(policyRevision==stable,"caret events ignored");
  fixture={};publish();check(!PanePolicyDirty(),"empty desktop settles without refresh loop");raw(WM_RBUTTONDOWN);check(!capture.active,"empty desktop never captures");
  running=false;std::cout<<"PASS event policy assertions="<<checks<<"; realInput=0; globalHook=0\n";return 0;

@@ -28,14 +28,18 @@ register a service, request elevation, or enable collection.
 Add `-WithSetupPreflight` to build a separate NativeAOT `Pane.TrafficSetup.exe`
 in the run's `setup-preflight` folder. The build runs `--verify-payload` against
 the ZIP and manifest embedded in that executable; it does not read either file
-from the working directory. Exit codes are 0 for a valid payload, 1 for payload
+from the working directory. Verification writes `payloadSha256=<digest>` on
+success. The spark233 portable and setup packagers compare that digest with
+the staged ZIP and its manifest before shipping the helper. Exit codes are
+0 for a valid payload, 1 for payload
 failure, and 2 for an unsupported command. For a signing candidate, pass
 `-SetupSignerSha256` with the SHA-256 digest of the release signing certificate's
 DER bytes. Sign the finished EXE separately, then run `--verify-release`. It checks
 Windows Authenticode trust and the certificate pin before checking the embedded
 payload. An absent pin, untrusted signature, or different signer returns 3. The
-build does not sign the executable or change certificate/device trust. The helper
-is not part of the application installer and does not request elevation itself.
+build does not sign the executable or change certificate/device trust. spark233
+packages the helper and uses `--install-interactive` for elevation after
+signature verification. Both verification commands run without elevation.
 Run it directly in a terminal to see the failure stage and reason on stderr.
 
 The single-file release embeds the service archive and its manifest directly in
@@ -76,6 +80,11 @@ process and uses Pane's pipe client to read `own` status as the installing accou
 This check does not enable collection or acquire a lease. On startup failure it
 attempts to clean up only the newly registered service and any grant file it
 created. It does not upgrade existing services.
+
+The Rust traffic panel invokes the signed helper with `--install-interactive`.
+The helper verifies its release signature, then requests elevation with the
+requesting account's SID. The elevated helper returns 6 if Windows supplies a
+different account. Cancelling the UAC prompt returns 1223.
 
 Both first install and service startup reject a grant file with an untrusted
 owner, access granted outside SYSTEM and Administrators, or invalid own-scope

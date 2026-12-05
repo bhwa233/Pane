@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <shellscalingapi.h>
 #pragma comment(lib,"shcore.lib")
@@ -15,7 +16,7 @@ inline unsigned pressDpi(POINT point){
 }
 
 // 配置由服务线程构造后一次发布；按下只读取完整快照，不回调或等待托管服务。
-struct PressRule {std::wstring path,windowClass;bool hasClass{},disabled{},super{};};
+struct PressRule {std::wstring path,windowClass;bool hasClass{},disabled{},super{},byName{};};
 struct PressPolicy {
  int enabled=1,timeout=0,superButton=4,hold=400;
  bool paused=false,fullscreen=true,superFullscreen=true;
@@ -70,20 +71,37 @@ inline bool pressFullscreen(const PolicyGeometry& g,const wchar_t* name){
  return g.valid&&!g.maximized&&wcscmp(name,L"Progman")!=0&&wcscmp(name,L"WorkerW")!=0
   &&g.rect.left<=g.monitor.left&&g.rect.top<=g.monitor.top&&g.rect.right>=g.monitor.right&&g.rect.bottom>=g.monitor.bottom;
 }
+inline bool matchesProcessName(const PressRule& rule,std::wstring_view name){
+ auto equal=[](std::wstring_view a,std::wstring_view b){
+  return a.size()==b.size()&&CompareStringOrdinal(a.data(),static_cast<int>(a.size()),b.data(),static_cast<int>(b.size()),TRUE)==CSTR_EQUAL;
+ };
+ return equal(rule.path,name)||(rule.super&&name.size()>4&&equal(name.substr(name.size()-4),L".exe")
+  &&equal(rule.path,name.substr(0,name.size()-4)));
+}
 struct PressDecision {int enabled,superButton;};
+struct PressMatches {const PressRule* gesture{};bool superDisabled{};};
+inline PressMatches matchPressRules(const PressPolicy& policy,const PressIdentity& identity){
+ PressMatches matches;
+ int bestRank=0;
+ auto name=std::wstring_view(identity.path);
+ auto separator=name.find_last_of(L"\\/");
+ if(separator!=std::wstring_view::npos)name.remove_prefix(separator+1);
+ std::wstring target;
+ bool pathReady=false;
+ for(const auto& rule:policy.rules){
+  if(!rule.byName&&!pathReady){target=normalizeProgramPath(identity.path);pathReady=true;}
+  int rank=rule.byName?(matchesProcessName(rule,name)?1:0):programMatchRank(rule.path,target);
+  if(!rank)continue;
+  if(rule.super){matches.superDisabled=true;continue;}
+  if(rule.hasClass&&rule.windowClass!=identity.windowClass)continue;
+  if(rank>bestRank||(rank==bestRank&&rule.hasClass&&!matches.gesture->hasClass)){matches.gesture=&rule;bestRank=rank;}
+ }
+ return matches;
+}
 inline PressDecision decidePress(const PressPolicy& policy,const PolicyGeometry& g,const PressIdentity& identity){
  bool full=pressFullscreen(g,identity.windowClass.c_str());
- bool disabled=false,superDisabled=false;const PressRule* matched=nullptr;
- int bestRank=0;
- auto target=policy.rules.empty()?std::wstring{}:normalizeProgramPath(identity.path);
- for(const auto& rule:policy.rules){
-  int rank=programMatchRank(rule.path,target);
-  if(!rank)continue;
-  if(rule.super){superDisabled=true;continue;}
-  if(rule.hasClass&&rule.windowClass!=identity.windowClass)continue;
-  if(rank>bestRank||(rank==bestRank&&rule.hasClass&&!matched->hasClass)){matched=&rule;bestRank=rank;}
- }
- if(matched)disabled=matched->disabled;
+ auto matches=matchPressRules(policy,identity);
+ bool disabled=matches.gesture&&matches.gesture->disabled;
  return {policy.paused||disabled||(policy.fullscreen&&full)?0:policy.enabled,
-  policy.paused||superDisabled||(policy.superFullscreen&&full)?0:policy.superButton};
+  policy.paused||matches.superDisabled||(policy.superFullscreen&&full)?0:policy.superButton};
 }
